@@ -1,0 +1,1086 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mushroom Village</title>
+<style>
+  @font-face { font-family: 'GoDing'; src: url(fonts/goding.ttf); }
+  @font-face { font-family: 'Doldam'; src: url(fonts/EF_jejudoldam.otf); }
+  * { margin: 0; box-sizing: border-box; }
+  body { height: 100vh; overflow: hidden; background: #473427 url(img/bg.png); color: #f6e3a8; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  h1 { position: absolute; top: 8%; width: 100%; text-align: center; transition: opacity .6s; }
+  h1 img { width: 30vw; }
+  h1 b { font: 6vw 'GoDing', cursive; }                    /* 제목 그림이 없는 테마는 글자로 */
+
+  /* 버섯 버튼 : --x --y 위치, --w 크기, --i 순서 */
+  .mush { position: absolute; left: var(--x); top: var(--y); width: var(--w); translate: -50% -50%;
+          background: none; border: 0; color: inherit; cursor: pointer;
+          transition: scale .4s, rotate .4s, opacity .6s, left 1s, top 1s, width 1s; }
+  .mush img { width: 100%; display: block; }
+  .mush span { position: absolute; left: 50%; top: 110%; translate: -50%; white-space: nowrap;
+               font: 1.5vw 'GoDing', cursive; transition: opacity .4s; }
+  .mush:hover { scale: 1.15; rotate: -3deg; }
+
+  /* 포자 화면 : body 에 .spore 가 붙으면 버섯들이 왼쪽 아래로 모여 선택 버튼이 된다 */
+  .spore canvas { pointer-events: auto; cursor: crosshair; }
+  .spore h1, .spore .mush span { opacity: 0; pointer-events: none; }
+  .spore .mush { left: calc(5.5vw + var(--i) * 4.6vw); top: 90%; width: calc(var(--w) * .26); opacity: .6; }
+  .spore .mush.on { opacity: 1; }                       /* 지금 고른 버섯 */
+  .spore .mush:hover { opacity: 1; scale: 1.25; }
+
+  /* Random 버튼 (포자 화면) : 그 테마의 그림 세 개를 겹쳐 놓은 아이콘. 일곱 개가 들어가게 아이콘 줄을 조금 좁힌다 */
+  .mush.random { display: none; }
+  .spore .mush.random { display: block; }
+  .spore .mush { left: calc(4.2vw + var(--i) * 4.1vw); }
+  .spore:not(.mushroom) .mush { width: calc(var(--w) * .235); }   /* 다른 테마는 그림이 넓어서 조금 더 작게 */
+  .random i { display: block; position: relative; aspect-ratio: 1; }
+  .random img { position: absolute; max-height: 80%; object-fit: contain; }
+  .random img:nth-child(1) { width: 52%; left: 25%; top: -4%; }        /* 곰보 : 뒤 가운데 */
+  .random img:nth-child(2) { width: 66%; left: -2%; bottom: 0; }       /* 느타리 : 앞 왼쪽 */
+  .random img:nth-child(3) { width: 58%; right: -2%; bottom: -4%; }    /* 싸리 : 앞 오른쪽 */
+
+  /* 테마를 바꾸는 동안 잠깐 사라졌다 나타난다 */
+  .fade h1, .fade .mush { opacity: 0 !important; pointer-events: none; }
+
+  /* 아래 가운데 버튼들 : 포자 화면에서만 보이고, 화면을 덜 가리게 작고 살짝 투명하다.
+     아래쪽 버섯 아이콘 줄과 같은 높이(90%)에 맞춘다. hover 하면 진해지고 색이 뒤집힌다 */
+  nav { position: fixed; top: 90%; left: 50%; translate: -50% -50%; display: none; gap: .8vw; }
+  .spore nav { display: flex; }
+  nav button, #textBar button, #btnTheme, #btnPrev { width: 5.6vw; height: 1.8vw; border: .1vw solid #493527; border-radius: 1vw; cursor: pointer; opacity: .75;
+               background: #fff3bb; color: #493527; font: .9vw 'Doldam', sans-serif; transition: background .3s, color .3s, opacity .3s; }
+  nav button:hover, #textBar button:hover, #btnTheme:hover, #btnPrev:hover { background: #5b4a3c; color: #fff3bb; opacity: 1; }
+
+  /* 오른쪽 아래 테마 버튼 : 홈, 포자 화면 둘 다 보인다 */
+  #btnTheme { position: fixed; right: 3vw; top: 90%; translate: 0 -50%; width: auto; min-width: 5.6vw; padding: 0 .9vw; }
+  /* 왼쪽 아래 이전 테마 버튼 : 첫 화면(홈)에서만 보인다. 포자 화면에선 그 자리에 아이콘 줄이 온다 */
+  #btnPrev { position: fixed; left: 3vw; top: 90%; translate: 0 -50%; width: auto; min-width: 5.6vw; padding: 0 .9vw; }
+  .spore #btnPrev, .fade #btnPrev { display: none; }
+
+  /* 우주 테마 : 매 프레임 다시 그리는 캔버스(#sky)를 따로 쓴다. body 에 .space 가 붙으면 보인다 */
+  #sky { display: none; }
+  .space #sky { display: block; }
+  .space h1 img { width: 36vw; }                          /* 우주 제목은 글자가 가늘어서 다른 테마(30vw)보다 크게 */
+  .spore.space #sky { pointer-events: auto; cursor: crosshair; }
+
+  /* 악기 테마 : music.js 가 그리는 캔버스(#stage). 배경이 밝아서 글자는 진한 자주색 */
+  #stage { display: none; }
+  .music #stage { display: block; }
+  .spore.music #stage { pointer-events: auto; cursor: crosshair; }
+  body.music { color: #3b0d2c; }
+  .music h1 img { width: 36vw; }                          /* 음악 제목도 우주처럼 크게 */
+  #btnPlay { display: none; }                          /* Play 버튼은 악기 테마에만 */
+  .music #btnPlay { display: block; }
+  #lens { display: none; pointer-events: none; }       /* 글자 쓰기에서 손이 닿는 곳이 확대된 모습을 보여 주는 캔버스 (lens.js) */
+  .typing .handCursor { width: var(--lens) !important; height: var(--lens) !important; }   /* 글자 쓰기의 손 동그라미는 확대되는 원과 같은 작은 크기 */
+  nav #btnHand.on, #textBar button.on { background: #5b4a3c; color: #fff3bb; opacity: 1; }   /* 손 추적이 켜져 있으면 색이 뒤집혀 있다 */
+  .music .handCursor { border-color: #3b0d2c; }      /* 악기 테마는 배경이 밝아서 손 동그라미를 진하게 */
+  .music .handCursor.open { background: rgba(59, 13, 44, .08); }
+
+  /* 글자 쓰기 : Text 를 누르면 아래 버튼 줄이 입력란·Enter·−·+·Hand·Remove·Mouse 로 바뀐다. 크기는 다른 버튼과 같은 높이 */
+  #textBar { position: fixed; top: 90%; left: 50%; translate: -50% -50%; display: none; gap: .5vw; }
+  .spore.typing #textBar { display: flex; }
+  .spore.typing nav { display: none; }
+  .typing canvas { pointer-events: none !important; cursor: default; }
+  .spore.space #paper, .spore.music #paper { pointer-events: none; }   /* 우주·악기에서 누르는 것은 #sky, #stage 가 받는다 */
+  /* 글자 크기 − + : 두 버튼이 들어가게 글자 쓰기의 버튼과 입력란은 조금 좁다. 한도에 닿으면 흐려진다 */
+  #textBar button { width: 5.2vw; }
+  #textBar .size { width: 1.8vw; font: bold 1.3vw/1 Arial, sans-serif; }   /* 기호는 또렷한 글꼴로 */
+  #textBar button:disabled { opacity: .3; cursor: default; background: #fff3bb; color: #493527; }
+  #textInput { width: 9.4vw; height: 1.8vw; padding: 0 1vw; border: .1vw solid #493527; border-radius: 1vw; outline: none; text-align: center;
+               background: #fff3bb; color: #493527; font: .9vw 'Doldam', sans-serif; }
+</style>
+</head>
+<body>
+  <canvas id="sky"></canvas>
+  <canvas id="stage"></canvas>
+  <canvas id="paper"></canvas>   <!-- 버섯·건물 그림과 모든 테마의 글자. 우주·악기 배경 위에 보이게 그 뒤에 둔다 -->
+  <canvas id="lens"></canvas>
+  <h1></h1>
+
+  <!-- 버튼 자리만 정해 두고, 그림·이름·크기는 아래 THEMES 에서 채운다 -->
+  <button class="mush" style="--x:13.6%; --y:61.6%; --i:0"><img alt=""><span></span></button>
+  <button class="mush" style="--x:27.7%; --y:33.8%; --i:1"><img alt=""><span></span></button>
+  <button class="mush" style="--x:39.6%; --y:69.1%; --i:2"><img alt=""><span></span></button>
+  <button class="mush" style="--x:59.1%; --y:38.4%; --i:3"><img alt=""><span></span></button>
+  <button class="mush" style="--x:71%;   --y:73.4%; --i:4"><img alt=""><span></span></button>
+  <button class="mush" style="--x:85.9%; --y:41.5%; --i:5"><img alt=""><span></span></button>
+  <!-- 6가지가 섞여 나오는 버튼. 아이콘 줄 끝에. 그림은 테마마다 THEMES 의 random 으로 채운다 -->
+  <button class="mush random" id="btnRandom" style="--x:50%; --y:90%; --w:15vw; --i:6" title="Random" aria-label="Random"><i><img alt=""><img alt=""><img alt=""></i></button>
+
+  <nav>
+    <button id="btnPlay">Play</button>
+    <button id="btnHand">Hand</button>
+    <button id="btnRemove">Remove</button>
+    <button id="btnDry">Dry</button>
+    <button id="btnText">Text</button>
+    <button id="btnSave">Save</button>
+  </nav>
+
+  <div id="textBar">
+    <input id="textInput" autocomplete="off" spellcheck="false" aria-label="그림으로 쓸 글자">
+    <button id="btnEnter">Enter</button>
+    <button class="size" id="btnSmaller" title="글자 작게" aria-label="글자 작게">−</button>
+    <button class="size" id="btnBigger" title="글자 크게" aria-label="글자 크게">+</button>
+    <button id="btnTextHand">Hand</button>
+    <button id="btnTextRemove">Remove</button>
+    <button id="btnMouse">Mouse</button>
+  </div>
+
+  <button id="btnPrev"></button>
+  <button id="btnTheme"></button>
+
+<script src="assets.js"></script>
+<script src="space.js"></script>
+<script src="music.js"></script>
+<script src="hand.js"></script>
+<script src="lens.js"></script>
+<script>
+// ── 테마 : 새 테마를 만들려면 여기에 하나 더 추가하면 된다 ──
+// title : 그림 경로(.png 등) 또는 그냥 글자 / mode : 'hypha' 균사, 'road' 도로 / size : 포자 문양 크기
+// items : 버튼 6개 (img 그림, label 이름, w 홈 화면 크기, color 균사 색)
+// random : Random 아이콘에 겹쳐 놓을 그림 번호 [뒤, 앞 왼쪽, 앞 오른쪽] (0 부터). tk : 글자 쓰기에서의 크기 배율, dots : 글자 쓰기에서 흩뿌리는 별가루 색 (우주)
+// thick : 이것만 골라 글자를 쓸 때 빽빽하게. 모든 마디에 피고, 마디마다 둘레에 이만큼(평균 개수) 더 핀다 (Random 에는 쓰지 않는다)
+const THEMES = [
+  { name: 'Mushroom', title: 'img/title.png', mode: 'hypha', size: 40, random: [1, 0, 2], items: [
+    { img: 'img/neutari.webp', label: '(1) 느타리버섯',     w: '15.9vw', color: '#e9b3f0' },
+    { img: 'img/gombo.webp',   label: '(2) 곰보버섯',       w: '11.4vw', color: '#f6c94a' },
+    { img: 'img/ssari.webp',   label: '(3) 싸리버섯',       w: '13.6vw', color: '#f5a7a2' },
+    { img: 'img/noru.webp',    label: '(4) 노루궁뎅이버섯', w: '10.5vw', color: '#f3e9bd' },
+    { img: 'img/meokmul.webp', label: '(5) 먹물버섯',       w: '14vw',   color: '#d6cdc2' },
+    { img: 'img/malbul.webp',  label: '(6) 말불버섯',       w: '11.2vw', color: '#d8b96a' },
+  ]},
+  // bgImg : 화면을 꽉 채우는 배경 그림 (없으면 버섯 배경). bgColor : 그림이 뜨기 전에 보일 색
+  // branch·spread·gap : 이 테마만 퍼지는 양을 따로 정한다 (없으면 아래 '포자 양 조절' 값을 쓴다)
+  { name: 'Building', title: 'img/build_title.webp', mode: 'road', size: 70, bgImg: 'img/build_bg.webp', bgColor: '#7f9a58',
+    branch: .0015, spread: .08, gap: 95, random: [1, 3, 5], items: [
+    // k : 화면에 뿌려질 때의 크기 배율 (1 이 기본, 클수록 크게 핀다)
+    { img: 'img/apartment.webp', label: '(1) 아파트', w: '7.5vw',  k: .6 },
+    { img: 'img/church.webp',    label: '(2) 교회',   w: '13.5vw', k: 1.25 },
+    { img: 'img/factory.webp',   label: '(3) 공장',   w: '14.5vw', k: 1.25 },
+    { img: 'img/house.webp',     label: '(4) 주택',   w: '15.5vw', k: 1.25 },
+    { img: 'img/hanok.webp',     label: '(5) 한옥',   w: '18.5vw', k: 1.25 },
+    { img: 'img/school.webp',    label: '(6) 학교',   w: '16.5vw', k: 1.25 },
+  ]},
+  // 우주 : 움직임과 배경(space_bg.webp)은 space.js 에서 그린다. key 는 space.js 의 천체 이름
+  { name: 'Space', title: 'img/space_title.webp', mode: 'space', bgImg: 'img/space_bg.webp', bgColor: '#0c111c', random: [3, 0, 1], items: [
+    { img: 'img/space/star.webp',      key: 'star',      label: '(1) 별',       w: '8vw',  tk: .95, thick: 1.5, dots: ['yellow'] },
+    { img: 'img/space/comet.webp',     key: 'comet',     label: '(2) 혜성',     w: '11vw', tk: 1.5,  dots: ['cyan', 'pink', 'yellow', 'emerald'] },
+    { img: 'img/space/meteor.webp',    key: 'meteor',    label: '(3) 유성',     w: '9vw',  tk: 1.1,  dots: ['orange', 'yellow', 'red'] },
+    { img: 'img/space/saturn.webp',    key: 'saturn',    label: '(4) 토성',     w: '15vw', tk: 1.7,  dots: ['cyan', 'emerald', 'yellow'] },
+    { img: 'img/space/galaxy.webp',    key: 'galaxy',    label: '(5) 나선은하', w: '15vw', tk: 1.6,  dots: ['pink', 'cyan'] },
+    { img: 'img/space/supernova.webp', key: 'supernova', label: '(6) 초신성',   w: '11vw', tk: 1.4,  dots: ['yellow', 'orange', 'pink', 'red'] },
+  ]},
+  // 악기 : 움직임은 music.js 에서 그린다. img 는 버튼에 쓰는 악기 그림(_icon), 뿌려지는 고리는 같은 key 의 img/music/key.webp
+  { name: 'Music', title: 'img/music_title.webp', mode: 'music', bgColor: '#a8b4da', random: [3, 0, 2], items: [
+    { img: 'img/music/bell_icon.webp',      key: 'bell',      label: '(1) 종',       w: '13vw' },
+    { img: 'img/music/drum_icon.webp',      key: 'drum',      label: '(2) 북',       w: '14.5vw' },
+    { img: 'img/music/piano_icon.webp',     key: 'piano',     label: '(3) 피아노',   w: '12vw' },
+    { img: 'img/music/trumpet_icon.webp',   key: 'trumpet',   label: '(4) 트럼펫',   w: '18vw' },
+    { img: 'img/music/violin_icon.webp',    key: 'violin',    label: '(5) 바이올린', w: '12vw' },
+    { img: 'img/music/xylophone_icon.webp', key: 'xylophone', label: '(6) 실로폰',   w: '16.5vw' },
+  ]},
+];
+
+// ── 포자 양 조절 : 여기 숫자만 바꾸면 된다 ──
+const TIPS = 1;        // 클릭 한 번에 뻗는 균사 수
+const GAP = 30;        // 드래그할 때 포자 간격(px). 작을수록 촘촘하게 드르륵 생긴다
+const LIFE = 70;       // 균사 길이 (클수록 멀리 퍼진다)
+const BRANCH = .006;   // 균사가 갈라질 확률 (클수록 가지가 많다)
+const SPREAD = .4;     // 포자 문양에서 다시 균사가 뻗을 확률 (0 이면 다시 안 뻗는다)
+const GENS = 1;        // 다시 뻗는 횟수 (0 이면 클릭한 자리 주변에만 핀다)
+
+// ── 도로 모양 조절 (건물 테마) ──
+const ROAD_W = 9;              // 도로 폭(px)
+const ROAD_COLOR = '#8f8b87';  // 도로 색 (회색)
+const DASH = [6, 6];           // 가운데 흰 점선 : [선 길이, 빈칸 길이]
+const TURN = .012;             // 도로가 90도로 꺾일 확률 (클수록 골목이 많아진다)
+
+const cv = document.querySelector('#paper'), ctx = cv.getContext('2d');
+const mushes = document.querySelectorAll('.mush:not(.random)');
+const h1 = document.querySelector('h1');
+let tips = [], blooms = [], img, color, last, dry = 0, theme, themeNo = 0;
+let mixing = false;            // Random 을 골랐는지
+let chosen;                    // 지금 고른 아이콘 (THEMES 의 items 하나)
+// 버섯·건물 테마 : 손으로 옮길 수 있게 그린 것을 기억해 둔다. threads 균사 줄·도로, spores 다 핀 문양·건물, moved 다시 그려야 함
+// movers : 지금 튕겨 나가는 중인 것들 (모든 테마), nodes : 문양이 없는 줄 끝점(처음 누른 자리 등)
+let threads = [], spores = [], movers = [], nodes = [], moved = false;
+
+// 그림을 미리 불러 둔다 (캔버스에 바로 그릴 수 있게). assets.js 에 담아 둔 그림을 써야 Save 가 막히지 않는다
+THEMES.forEach(t => t.items.forEach(it => { it.pic = new Image(); it.pic.src = ASSETS[it.img] || it.img; it.pic.k = it.k || it.tk || 1; }));
+// 악기의 소리 고리 그림 (글자 쓰기에서 찍는다)
+THEMES.find(t => t.mode == 'music').items.forEach(it => { it.ring = new Image(); it.ring.src = ASSETS[`img/music/${it.key}.webp`]; it.ring.k = 1; });
+const bgPic = new Image(); bgPic.src = ASSETS['img/bg.png'];   // Save 할 때 깔 배경 (버섯)
+THEMES.forEach(t => { if (t.bgImg) { t.bgPic = new Image(); t.bgPic.src = ASSETS[t.bgImg] || t.bgImg; } });   // 테마별 배경 그림
+
+function resize() {
+  cv.width = innerWidth * devicePixelRatio; cv.height = innerHeight * devicePixelRatio;
+  ctx.scale(devicePixelRatio, devicePixelRatio);
+  moved = true;                          // 크기를 바꾸면 캔버스가 지워지므로 기억해 둔 것을 다시 그린다
+}
+resize(); onresize = resize;
+
+// 균사 효과음 : 버섯 테마에서 균사·포자 문양이 퍼질 때 난다 (버섯 6종 공통). 다 퍼지면 잦아든다
+// m4a 는 audio/mushroom.wav 를 가볍게 바꾼 것. 소리를 바꾸면 터미널에서 다시 변환 :
+//   afconvert -f m4af -d aac@48000 -b 160000 -q 127 audio/mushroom.wav audio/mushroom.m4a
+const SPREAD_VOLUME = .2;      // 0 ~ 1, 작을수록 조용하다
+const SPREAD_START = .12;      // 파일 앞의 조용한 구간을 건너뛴다(초)
+const SPREAD_GAP = .45;        // 드래그할 때 소리를 다시 내기까지 최소 간격(초)
+const SPREAD_FADE = 1;         // 다 퍼진 뒤 소리가 잦아드는 시간(초)
+const spreadSnd = Array.from({ length: 4 }, () => Object.assign(new Audio(), { preload: 'auto' }));   // 네 개까지 겹쳐 울린다
+let spreadNext = 0, spreadLast = 0;
+{
+  const file = 'audio/mushroom.m4a', use = src => spreadSnd.forEach(a => a.src = src);
+  // 서버에서 열면 한 번만 받아 나눠 쓰고, 파일로 바로 열면 그대로 읽는다
+  if (location.protocol == 'file:') use(file);
+  else fetch(file).then(r => r.ok ? r.blob() : Promise.reject()).then(b => use(URL.createObjectURL(new Blob([b], { type: 'audio/mp4' })))).catch(() => use(file));
+}
+function spreadSound(drag) {
+  if (theme.mode != 'hypha') return;
+  const now = performance.now() / 1000;
+  if (drag && now - spreadLast < SPREAD_GAP) return;
+  spreadLast = now;
+  const a = spreadSnd[spreadNext++ % spreadSnd.length];
+  settleSpread(a);
+  a.currentTime = SPREAD_START; a.volume = SPREAD_VOLUME * (drag ? .7 : 1);
+  a.play().catch(() => {});
+}
+function settleSpread(a) { clearInterval(a.fader); a.fader = 0; }
+// 울리는 균사 소리를 서서히 줄여 멈춘다
+function fadeSpread() {
+  for (const a of spreadSnd) {
+    if (a.paused || a.fader) continue;
+    const from = a.volume, began = performance.now();
+    a.fader = setInterval(() => {
+      const k = (performance.now() - began) / (SPREAD_FADE * 1000);
+      if (k < 1) a.volume = from * (1 - k);
+      else { settleSpread(a); a.pause(); }
+    }, 40);
+  }
+}
+// 바로 멈춘다
+function stopSpread() { for (const a of spreadSnd) { settleSpread(a); a.pause(); } }
+
+// 건물 효과음 : 건물 테마에서 건물이 하나 나타날 때마다 난다 (건물 6종 공통)
+const BUILD_VOLUME = .25;      // 0 ~ 1, 작을수록 조용하다
+const BUILD_GAP = .08;         // 여러 건물이 한꺼번에 나타날 때 소리 사이의 최소 간격(초)
+const buildSnd = Array.from({ length: 6 }, () => Object.assign(new Audio(), { preload: 'auto' }));   // 여섯 개까지 겹쳐 울린다
+let buildNext = 0, buildLast = 0;
+{
+  const file = 'audio/build.wav', use = src => buildSnd.forEach(a => a.src = src);
+  if (location.protocol == 'file:') use(file);
+  else fetch(file).then(r => r.ok ? r.blob() : Promise.reject()).then(b => use(URL.createObjectURL(new Blob([b], { type: 'audio/wav' })))).catch(() => use(file));
+}
+function buildSound() {
+  if (theme.mode != 'road') return;
+  const now = performance.now() / 1000;
+  if (now - buildLast < BUILD_GAP) return;
+  buildLast = now;
+  const a = buildSnd[buildNext++ % buildSnd.length];
+  a.currentTime = 0; a.volume = BUILD_VOLUME;
+  a.play().catch(() => {});
+}
+
+// 뿌릴 것 하나 (버섯·건물) : { 문양 그림, 균사 색, mix }. anyKind 는 6가지 중 아무거나, picked 는 지금 고른 것 (Random 이면 부를 때마다 아무거나)
+// mix 가 붙은 것은 갈라지고 다시 뻗을 때도 또 아무거나 나온다
+function anyKind() {
+  const it = theme.items[Math.random() * theme.items.length | 0];
+  return { img: it.pic, color: it.color, mix: true };
+}
+const picked = () => mixing ? anyKind() : { img, color, mix: false };
+
+// 포자 심기 : (x, y) 에서 균사 끝(tip) n개가 사방으로 출발. 지금 고른 버섯(img, color)을 기억한다
+// 도로는 위·아래·왼쪽·오른쪽 네 방향 중 하나로만 출발한다
+function seed(x, y, n = TIPS, gen = 0, parent = null) {   // parent : 균사가 뻗어 나오는 문양 (없으면 지금 고른 버섯)
+  for (let k = 0; k < n; k++) {
+    const a = theme.mode == 'road' ? Math.floor(Math.random() * 4) * Math.PI / 2 : Math.random() * 6.28;
+    const kind = !parent ? picked() : parent.mix ? anyKind() : parent;
+    tips.push({ x, y, a, dist: 0, life: LIFE + Math.random() * LIFE * 1.5, gen, img: kind.img, color: kind.color, mix: kind.mix, from: parent });
+  }
+}
+
+// ── 글자 쓰기 : 글자 곳곳의 시작점에서 선(균사·별자리)이 갈라지며 자라 글자를 채우고, 뒤따라 그림이 핀다 (건물·악기는 선 없이 그림만) ──
+const TEXT_WIDE = .86;         // 글자가 차지할 수 있는 너비 (화면 너비의 배율)
+const TEXT_AREA = [.06, .84];  // 글자가 놓일 수 있는 위, 아래 끝 (화면 높이의 배율). 아래는 버튼 줄
+const TEXT_WRAP = .12;         // 한 줄로 쓰면 글자가 이 크기(화면 높이의 배율)보다 작아질 때는 여러 줄로 나눈다
+const TEXT_LINE = 1.15;        // 줄 간격 (글자 크기의 배율)
+const TEXT_MOST = 8000;        // 한 번에 쓰는 글의 마디 최대 개수 (긴 글에서 느려지지 않게)
+const TEXT_FILL = 1.8;         // 긴 글에서 문양이 글자를 채우는 정도 : 문양 크기를 적어도 마디 간격 × 이 값으로. 클수록 꽉 찬다
+const TEXT_FONT ="'Doldam', sans-serif";   // 글자 모양을 빌려 오는 글꼴
+const TEXT_SIZE = .26;         // 가장 큰 글자 크기 (화면 높이의 배율). 글자가 길면 화면에 다 들어가게 작아진다
+const TEXT_BOLD = .012;         // 글자 획을 두껍게 하는 정도 (글자 크기의 배율)
+const TEXT_ROWS = [.45, .2, .7];   // 새 글이 놓이고 싶어 하는 높이. 쓸 때마다 다음 자리 (가운데 → 위 → 아래). 이미 글이 있으면 빈 곳을 찾는다
+const TEXT_GAP = .18;          // 글과 글 사이의 간격 (글자 크기의 배율)
+const TEXT_SLIDE = .5;         // 자리가 모자라 앞의 글들이 작아지며 비켜 주는 시간(초). − + 로 크기를 바꾸는 시간이기도 하다
+const TEXT_ZOOM = 1.18;        // − + 를 한 번 누를 때 커지고 작아지는 배율
+const TEXT_BIGGEST = .65;      // + 의 한도 : 가장 큰 글자 크기 (화면 높이의 배율). 이보다 먼저 화면이 꽉 차면 거기까지
+const TEXT_SMALLEST = .07;     // − 의 한도 : 가장 작은 글자 크기 (화면 높이의 배율). 건물·악기는 아래 TEXT_STYLE 의 smallest
+let textZoom = 1;              // − + 로 지금까지 바꾼 배율. 줄여 두었으면 새로 쓰는 글도 그만큼 작게 쓴다
+const TEXT_STEP = .028;         // 균사가 갈라지는 마디 간격 (글자 크기의 배율). 작을수록 빽빽하다
+const TEXT_SPORE = .057;        // 글자를 채우는 포자 문양 크기 (글자 크기의 배율)
+const TEXT_TIME = 0.8;         // 균사가 자라는 시간(초)의 기준. 클수록 천천히 자란다
+const TEXT_STAGGER = .7;       // 시작점마다 싹트는 때가 이 시간(초) 안에서 제각각
+const TEXT_HAIR = .3;          // 마디에서 가는 잔균사가 삐져나올 확률
+const TEXT_LINKS = .3;         // 가까운 가지끼리 서로 엉겨 붙는 비율
+// 테마마다 글자를 채우는 모양. 위의 TEXT_STEP · TEXT_SPORE · TEXT_FILL 은 버섯 테마의 값
+//   step 마디 간격, spore 그림 크기 (둘 다 글자 크기의 배율), fill 긴 글에서 그림 크기 ≥ 마디 간격 × fill, bloom 마디에 그림이 필 확률
+//   (건물·악기) noline 선 없이 그림만. zoom 가장 큰 글자 크기를 이만큼 키운다, bold 획 두께 (글자 크기의 배율), least 그림의 가장 작은 크기 (화면 높이의 배율),
+//            smallest − 로 줄일 수 있는 가장 작은 글자 크기 (화면 높이의 배율)
+//            room 그림끼리 띄우는 간격 (그림 크기의 배율). 작을수록 많이 겹치고, 클수록 하나하나 잘 보인다
+const TEXT_STYLE = {
+  hypha: { step: TEXT_STEP, spore: TEXT_SPORE, fill: TEXT_FILL, bloom: .92 },
+  road:  { step: .025, spore: .095, fill: 3,   bloom: 1, zoom: 1.4,  bold: .008, room: .34, least: .02, noline: true, smallest: .12 },   // 건물 : 도로 없이 건물만. 건물을 크게
+  space: { step: .045, spore: .075, fill: 1.7, bloom: .6 },   // 우주 : 별자리 선 + 천체 + 별가루
+  music: { step: .025, spore: .135, fill: 3,   bloom: 1, zoom: 1.2,  bold: .008, room: .32, least: .023, noline: true, smallest: .11 },   // 악기 : 줄 없이 소리 고리만으로 꽉 차게
+};
+const TEXT_THICK = 1500;       // 빽빽하게 쓰는 것(별)이 덧붙이는 양 : 마디가 이보다 많은 긴 글에서는 그만큼 덜 덧붙인다 (느려지지 않게)
+const TEXT_DUST = .7;          // 우주 : 마디 둘레에 별가루 점이 흩뿌려질 확률
+const TEXT_NOTE_GAP = .28;     // 우주·악기 : 글자가 자라는 동안 소리 사이의 최소 간격(초)
+let written = 0;               // 지금까지 쓴 글자 줄 수
+let pages = [], slides = null; // pages : 써 둔 글들 [{ cx, cy 가운데 자리, size 글자 크기, w, h 차지하는 너비·높이, many 여러 줄인지, joints }], slides : 비켜 주는 중인 움직임
+let later = [];                // 조금 뒤에 할 일 [{ wait: 남은 장면 수, fn }] (1초 = 60장면)
+
+// 글을 너비 max 에 들어가게 줄로 나눈다. 띄어쓰기에서 먼저 나누고, 한 낱말이 한 줄보다 길면 글자 사이에서 나눈다
+function wrapText(o, text, max) {
+  const lines = [];
+  let line = '';
+  const fits = s => o.measureText(s).width <= max;
+  for (const word of text.split(/\s+/)) {
+    const joined = line ? line + ' ' + word : word;
+    if (fits(joined)) { line = joined; continue; }
+    if (line) lines.push(line);
+    line = '';
+    if (fits(word)) { line = word; continue; }
+    for (const letter of word) {
+      if (line && !fits(line + letter)) { lines.push(line); line = ''; }
+      line += letter;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+// 글이 화면에서 잘리지 않게 글자 크기와 줄을 정한다. 짧으면 한 줄, 길수록 작아지고, 너무 작아지면 여러 줄로
+function layoutText(o, text, zoom = 1) {
+  const wide = innerWidth * TEXT_WIDE, tall = innerHeight * (TEXT_AREA[1] - TEXT_AREA[0]), big = innerHeight * TEXT_SIZE * zoom;
+  o.font = `100px ${TEXT_FONT}`;
+  const one = Math.min(big, wide / o.measureText(text).width * 100);       // 한 줄에 다 넣을 때의 크기
+  if (one >= innerHeight * TEXT_WRAP * zoom) return { size: one, lines: [text] };
+  for (let size = big; size > one; size *= .96) {                          // 들어가는 가장 큰 크기를 찾는다
+    const lines = wrapText(o, text, wide / size * 100);
+    if (lines.length * size * TEXT_LINE <= tall) return { size, lines };
+  }
+  return { size: one, lines: [text] };
+}
+
+// 글자 크기를 size 로 정했을 때의 줄 나눔
+function fitText(o, text, size) {
+  o.font = `100px ${TEXT_FONT}`;
+  return { size, lines: wrapText(o, text, innerWidth * TEXT_WIDE / size * 100) };
+}
+// 글과 글 사이 간격 (건물은 최소 크기가 있어서 조금 더 띄운다)
+const textGap = (size, style) => size * TEXT_GAP + (style.least || 0) * innerHeight * .8;
+// 위에서 아래, 왼쪽에서 오른쪽 순서
+const inOrder = () => [...pages].sort((p, q) => Math.abs(p.cy - q.cy) > 1 ? p.cy - q.cy : p.cx - q.cx);
+// 크기가 정해진 글들 [{ w, h, many }] 을 차례로 놓아 각자의 자리(x, y)를 정한다 : 한 줄짜리끼리는 옆에 자리가 있으면 나란히, 아니면 다음 줄.
+// 돌려주는 것 : total 전체 높이, fits 화면에 다 들어가는지 (조금의 계산 오차는 봐 준다)
+function flowText(items, space) {
+  const H = innerHeight, top = H * TEXT_AREA[0], bottom = H * TEXT_AREA[1], wide = innerWidth * TEXT_WIDE, side = space * 4;   // side : 나란히 놓인 글 사이
+  const rows = [];
+  for (const it of items) {
+    const row = rows[rows.length - 1];
+    if (row && !row.many && !it.many && row.w + side + it.w <= wide) { row.list.push(it); row.w += side + it.w; row.h = Math.max(row.h, it.h); }   // 여러 줄짜리 글은 옆에 두지 않는다 (섞여 읽히지 않게)
+    else rows.push({ list: [it], w: it.w, h: it.h, many: it.many });
+  }
+  const total = rows.reduce((sum, row) => sum + row.h, 0) + space * (rows.length - 1);
+  let y = Math.max(top, Math.min(bottom - total, H * TEXT_ROWS[0] - total / 2));
+  for (const row of rows) {
+    let x = innerWidth / 2 - row.w / 2;
+    for (const it of row.list) { it.x = x + it.w / 2; it.y = y + row.h / 2; x += it.w + side; }
+    y += row.h + space;
+  }
+  return { total, fits: total <= bottom - top + 1 && rows.every(row => row.w <= wide + 1) };
+}
+// 써 둔 글들이 flowText 가 정한 자리와 크기로 옮겨 가기 시작한다
+function startSlide(items) {
+  slides = { n: 0, list: items.map(({ p, k, x, y }) => ({ p, from: [p.cx, p.cy, p.size], to: [x, y, p.size * k] })) };
+}
+// 새 글이 놓일 자리 : 앞에 쓴 글들과 겹치지 않게. 빈 곳에 (조금 작게라도) 들어가면 앞의 글은 그대로 두고,
+// 들어갈 곳이 없으면 모든 글을 함께 줄여 위 왼쪽부터 차례로 놓는다 : 한 줄짜리끼리는 옆에 자리가 있으면 나란히, 아니면 다음 줄 (새 글이 맨 끝)
+function findRoom(o, text, style) {
+  const H = innerHeight, top = H * TEXT_AREA[0], bottom = H * TEXT_AREA[1];
+  const gap = size => textGap(size, style);
+  const high = lay => lay.lines.length * lay.size * TEXT_LINE;
+  const natural = layoutText(o, text, style.zoom), first = textZoom < 1 ? fitText(o, text, natural.size * textZoom) : natural;
+  const want = H * TEXT_ROWS[written % TEXT_ROWS.length], taken = inOrder();
+  for (const f of [1, .9, .8, .7]) {                                    // 1) 글 사이의 빈틈 : 원하는 높이에서 가장 가까운 곳
+    const lay = f == 1 ? first : fitText(o, text, first.size * f), h = high(lay);
+    let best, from = top;
+    for (let i = 0; i <= taken.length; i++) {
+      const next = taken[i], to = next ? next.cy - next.h / 2 - gap(Math.max(next.size, lay.size)) : bottom;
+      if (to - from >= h) {
+        const y = Math.max(from + h / 2, Math.min(to - h / 2, want));
+        if (best === undefined || Math.abs(y - want) < Math.abs(best - want)) best = y;
+      }
+      if (next) from = next.cy + next.h / 2 + gap(Math.max(next.size, lay.size));
+    }
+    if (best !== undefined) return { ...lay, x: innerWidth / 2, y: best, wait: 0 };
+  }
+  for (let size = first.size; ; size *= .95) {                          // 2) 모두 들어가는 가장 큰 글자 크기. 이보다 큰 글만 줄인다
+    const lay = size == first.size ? first : fitText(o, text, size);
+    const items = taken.map(p => { const k = Math.min(1, size / p.size); return { p, k, w: p.w * k, h: p.h * k, many: p.many }; });
+    items.push({ w: Math.max(...lay.lines.map(l => o.measureText(l).width)) * size / 100, h: high(lay), many: lay.lines.length > 1 });   // 새 글
+    if (flowText(items, gap(size)).total > bottom - top && size > 8) continue;
+    const added = items.pop();
+    startSlide(items);
+    return { ...lay, x: added.x, y: added.y, wait: TEXT_SLIDE * 60 };    // 새 글은 자리가 난 다음에 자란다
+  }
+}
+// 써 둔 글 하나를 옮기고 줄인다 : 가운데 자리를 (cx, cy), 글자 크기를 size 로. 그 글의 그림·선·자라는 중인 것까지 함께
+function movePage(page, cx, cy, size) {
+  const k = size / page.size, ox = page.cx, oy = page.cy;
+  if (k == 1 && cx == ox && cy == oy) return;
+  const X = x => cx + (x - ox) * k, Y = y => cy + (y - oy) * k, inks = new Set();
+  const mine = new Set([...page.joints, ...blooms, ...spores, ...nodes, ...tips].filter(o => o.page === page));
+  for (const o of mine) {
+    o.x = X(o.x); o.y = Y(o.y);
+    for (const key of ['s', 'max', 'step', 'speed', 'base']) if (o[key] !== undefined) o[key] *= k;
+    if (o.hist) o.hist = o.hist.map(v => v * k);
+    if (o.ink) inks.add(o.ink);
+  }
+  for (const l of threads) {
+    if (l.page !== page) continue;
+    for (let i = 0; i < l.pts.length; i += 2) { l.pts[i] = X(l.pts[i]); l.pts[i + 1] = Y(l.pts[i + 1]); }
+    l.la = [X(l.la[0]), Y(l.la[1])]; l.lb = [X(l.lb[0]), Y(l.lb[1])];
+    if (l.ink) inks.add(l.ink);
+  }
+  for (const ink of inks) { ink.w *= k; ink.len *= k; }
+  page.cx = cx; page.cy = cy; page.size = size; page.w *= k; page.h *= k; moved = true;
+}
+// 비켜 주는 움직임을 t (0 → 1) 까지
+function slide(t) {
+  if (!slides) return;
+  const e = t < 1 ? t * t * (3 - 2 * t) : 1;
+  for (const m of slides.list) movePage(m.p, ...m.from.map((v, i) => v + (m.to[i] - v) * e));
+  if (t < 1) return;
+  slides = null; moved = true;
+  for (const b of [...spores, ...blooms]) if (b.text) { b.sprite = null; b.img.shared = null; }   // 만들어 둔 그림은 새 크기로 다시 (늘려 쓰면 흐려진다)
+  zoomButtons();
+}
+// ── 글자 크기 − + : 써 둔 글을 모두 같은 배율로 키우고 줄인다 ──
+// dir (1 크게, -1 작게) 쪽으로 지금 바꿀 수 있는 배율과 새 자리. TEXT_ZOOM 만큼, 한도에 걸리면 한도까지만. 더 못 바꾸면 null
+// 한도 : 모든 글이 화면에 다 들어가고, 글자 크기가 TEXT_SMALLEST(테마의 smallest) ~ TEXT_BIGGEST 안. 그래서 글이 많으면 거의 못 키우고, 한 글자면 크게 키울 수 있다
+function zoomStep(dir) {
+  const H = innerHeight, list = inOrder(), style = TEXT_STYLE[theme.mode];
+  if (!list.length) return null;
+  const biggest = Math.max(...list.map(p => p.size)), smallest = Math.min(...list.map(p => p.size));
+  for (let step = TEXT_ZOOM; step > 1.02; step -= .01) {
+    const k = dir > 0 ? step : 1 / step;
+    if (dir > 0 ? biggest * k > H * TEXT_BIGGEST : smallest * k < H * (style.smallest || TEXT_SMALLEST)) continue;
+    const items = list.map(p => ({ p, k, w: p.w * k, h: p.h * k, many: p.many }));
+    if (flowText(items, textGap(biggest * k, style)).fits || dir < 0) return { k, items };
+  }
+  return null;
+}
+function zoomText(dir) {
+  slide(1);
+  const step = zoomStep(dir);
+  if (step) { textZoom *= step.k; startSlide(step.items); }
+  textInput.focus();
+}
+// 한도에 닿은 쪽 버튼은 흐리게
+function zoomButtons() { btnSmaller.disabled = !zoomStep(-1); btnBigger.disabled = !zoomStep(1); }
+
+function writeText(text) {
+  const W = innerWidth, H = innerHeight, pen = Object.assign(document.createElement('canvas'), { width: W, height: H });
+  const o = pen.getContext('2d', { willReadFrequently: true });
+  const style = TEXT_STYLE[theme.mode];
+  slide(1);                                            // 앞의 글이 비켜 주는 중이었으면 마저 옮겨 놓고
+  const { size, lines, x: x0, y: y0, wait } = findRoom(o, text, style);
+  // 보이지 않는 캔버스에 글자를 찍어 두고, 마디가 그 모양 안에 놓이게 하는 데 쓴다
+  o.font = `${size}px ${TEXT_FONT}`; o.textAlign = 'center'; o.textBaseline = 'middle'; o.lineJoin = 'round'; o.lineWidth = size * (style.bold ?? TEXT_BOLD);
+  const tall = lines.length * size * TEXT_LINE, half = Math.max(...lines.map(l => o.measureText(l).width)) / 2;
+  lines.forEach((l, k) => { const y = y0 + (k - (lines.length - 1) / 2) * size * TEXT_LINE; o.strokeText(l, x0, y); o.fillText(l, x0, y); });
+  const dots = o.getImageData(0, 0, W, H).data;
+  const mask = (x, y) => x >= 0 && x < W && y >= 0 && y < H && dots[((y | 0) * W + (x | 0)) * 4 + 3] > 127;
+
+  // 1) 글자 안에 마디 자리를 고르게 흩뿌린다. 글이 길어 마디가 너무 많아지면 간격을 넓힌다
+  let ink = 0;
+  for (let i = 3; i < dots.length; i += 4) if (dots[i] > 127) ink++;
+  const step = Math.max(3, size * style.step, Math.sqrt(ink / TEXT_MOST)), grid = new Map(), spots = [];
+  const spore = Math.max(size * style.spore, step * style.fill, H * (style.least || 0));   // 그림 크기. 마디 간격이 넓어지면 빈틈이 없게 같이 커진다
+  for (let j = 0, gy = y0 - tall / 2 - size / 2; gy < y0 + tall / 2 + size / 2; j++, gy += step)
+    for (let i = 0, gx = x0 - half - step; gx < x0 + half + step; i++, gx += step) {
+      const x = gx + (Math.random() - .5) * step * .8, y = gy + (Math.random() - .5) * step * .8;
+      if (!mask(x, y)) continue;
+      const s = { x, y, i, j, near: [] };
+      grid.set(i + ',' + j, s); spots.push(s);
+    }
+  if (!spots.length) return;      // 빈칸만 쓴 경우
+  const page = { cx: x0, cy: y0, size, w: half * 2, h: tall, many: lines.length > 1, joints: [] };
+  pages.push(page);
+  // 2) 가까이 있고 사이가 글자 안인 자리끼리 이웃
+  for (const s of spots)
+    for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
+      const q = grid.get((s.i + di) + ',' + (s.j + dj));
+      if (q && q !== s && Math.hypot(q.x - s.x, q.y - s.y) < step * 1.8 && mask((s.x + q.x) / 2, (s.y + q.y) / 2)) s.near.push(q);
+    }
+  // 3) 이어진 덩어리마다 아무 자리 하나를 시작점으로, 거기서 갈라지며 퍼지는 가지 모양을 정한다 (길이에 무작위를 섞어 구불구불하게)
+  const speed = size * 1.4 / (TEXT_TIME * 60);
+  for (const start of [...spots].sort(() => Math.random() - .5)) {
+    if (start.cost !== undefined) continue;
+    start.cost = 0;
+    const open = [start], group = [];
+    while (open.length) {
+      let k = 0;
+      for (let n = 1; n < open.length; n++) if (open[n].cost < open[k].cost) k = n;
+      const s = open.splice(k, 1)[0];
+      s.done = true; group.push(s);
+      for (const q of s.near) {
+        if (q.done) continue;
+        const cost = s.cost + Math.hypot(q.x - s.x, q.y - s.y) * (.4 + Math.random() * 1.2);
+        if (q.cost === undefined) open.push(q); else if (cost >= q.cost) continue;
+        q.cost = cost; q.parent = s;
+      }
+    }
+    // 4) 마디 : 균사가 닿으면 갈라지고, 조금 뒤에 포자 문양이 핀다. 먼저 자란 안쪽일수록 크다
+    const far = group[group.length - 1].cost || 1;
+    for (const s of group) {
+      const it = mixing ? anyItem() : chosen, pic = stampOf(it);
+      const vary = style.room ? .85 + Math.random() * .3 : .6 + Math.random() * .8;      // 크기가 제각각인 정도 (건물은 비슷하게)
+      s.joint = { page, thick: mixing || !it.thick ? 0 : it.thick * Math.min(1, TEXT_THICK / spots.length), full: !mixing && !!it.thick, x: s.x, y: s.y, it, img: pic, color: it.color, a: Math.random() * 6.28, s: 0, gen: GENS, text: true, reached: false, kids: [], cross: [], step,
+                  dist: s.parent ? s.parent.joint.dist + Math.hypot(s.x - s.parent.x, s.y - s.parent.y) : 0,   // 시작점에서의 길이 (별자리 선의 흔들림)
+                  max: spore * pic.k * vary * (style.room ? 1 : 1.2 - .4 * s.cost / far) };
+      nodes.push(s.joint); page.joints.push(s.joint);
+      s.parent?.joint.kids.push(s.joint);
+    }
+    for (const s of group) {                                    // 가지끼리 엉겨 붙는 곁길
+      const q = s.near[Math.random() * s.near.length | 0];
+      if (q && q !== s.parent && q.parent !== s && Math.random() < TEXT_LINKS) { s.joint.cross.push(q.joint); q.joint.cross.push(s.joint); }
+    }
+    const root = start.joint;
+    later.push({ wait: wait + Math.random() * TEXT_STAGGER * 60, fn: () => arrive(root, root.step * speed / step) });
+  }
+  if (style.room) {                                             // 건물 : 하나하나 알아보이게, 서로 띄운 자리의 마디에만 핀다 (아래 arrive)
+    // 놓은 건물을 칸으로 나눠 두고 옆 칸만 살핀다 (건물이 많아도 빠르게)
+    const placed = new Map(), cell = spots.reduce((m, s) => Math.max(m, s.joint.max), 1) * style.room;
+    // 획 한가운데 자리부터 놓아야 건물이 글자 밖으로 덜 삐져나와 글자가 또렷하다. deep : 둘레 중 글자 안인 정도
+    const deep = j => { let n = 0; for (const r of [.18, .34]) for (let k = 0; k < 8; k++) n += mask(j.x + Math.cos(k * Math.PI / 4) * j.max * r, j.y + Math.sin(k * Math.PI / 4) * j.max * r); return n + Math.random() * 2; };
+    for (const { j } of spots.map(s => ({ j: s.joint, d: deep(s.joint) })).sort((p, q) => q.d - p.d)) {
+      const cx = Math.floor(j.x / cell), cy = Math.floor(j.y / cell), near = [];
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) near.push(...placed.get(cx + dx + ',' + (cy + dy)) || []);
+      if (near.some(q => Math.hypot(q.x - j.x, q.y - j.y) < (q.max + j.max) / 2 * style.room)) continue;
+      j.show = true;
+      const key = cx + ',' + cy;
+      if (!placed.has(key)) placed.set(key, []);
+      placed.get(key).push(j);
+    }
+  }
+  written++; dry = 0; spreadSound();
+  if (!slides) zoomButtons();
+  if (theme.mode == 'space') Space.sound((mixing ? anyItem() : chosen).key);   // 우주 : 시작할 때 천체 소리 한 번
+}
+const anyItem = () => theme.items[Math.random() * theme.items.length | 0];
+// 글자에 찍는 그림 : 악기는 버튼 아이콘 대신 소리 고리 그림
+function stampOf(it) { return theme.mode == 'music' ? it.ring : it.pic; }
+// 우주의 별가루 점 그림 (색마다 하나씩 만들어 둔다)
+const dotPics = {};
+function dotPic(name) {
+  if (dotPics[name]) return dotPics[name];
+  const c = Object.assign(document.createElement('canvas'), { width: 32, height: 32, k: 1 }), o = c.getContext('2d');
+  o.fillStyle = Space.PAL[name]; o.beginPath(); o.arc(16, 16, 15, 0, 6.29); o.fill();
+  return dotPics[name] = c;
+}
+// 그림이 필 때의 소리 : 건물은 건물 소리, 우주는 작은 별 소리, 악기는 그 악기 소리
+let textNote = 0;
+function textSound(j) {
+  if (theme.mode == 'road') return buildSound();
+  const now = performance.now() / 1000;
+  if (theme.mode == 'hypha' || now - textNote < TEXT_NOTE_GAP) return;
+  textNote = now;
+  if (theme.mode == 'space') Space.twinkle(); else Music.note(j.it.key);
+}
+
+// 마디 a 에서 마디 b 로 균사 한 가닥이 자라기 시작한다. opens : 닿으면 b 에서 다시 갈라진다
+function sprout(a, b, base, opens) {
+  const curvy = theme.mode == 'hypha';                             // 균사만 휘어 자란다. 별자리 선은 곧게
+  tips.push({ page: a.page, x: a.x, y: a.y, p: a, q: b, k: 0, base, speed: base * (.6 + Math.random() * .8), opens,
+              bend: curvy ? (Math.random() - .5) * .7 : 0, curl: curvy ? (Math.random() - .5) * .25 : 0,       // 휘는 정도, 잔 구불거림
+              ink: curvy ? null : { mode: theme.mode, w: a.step, dist: a.dist, len: Math.hypot(b.x - a.x, b.y - a.y) },
+              color: a.color, from: a, dist: 0, life: 0, gen: GENS });
+  b.dir ??= Math.atan2(b.y - a.y, b.x - a.x);                     // 이 마디로 자라 들어온 방향
+}
+// 자라는 가닥의 지금 끝 위치 : a 에서 b 쪽으로 k (0 → 1) 만큼, 살짝 휘어서
+function along({ p, q, k, bend, curl }) {
+  const dx = q.x - p.x, dy = q.y - p.y, off = bend * Math.sin(Math.PI * k) + curl * Math.sin(Math.PI * 3 * k);
+  return [p.x + dx * k - dy * off, p.y + dy * k + dx * off];
+}
+// 균사가 마디에 닿았다 : 다음 가지들이 뻗고, 가끔 잔균사가 삐져나오고, 조금 뒤에 포자 문양이 핀다
+function arrive(j, speed) {
+  j.reached = true;
+  for (const k of j.kids) sprout(j, k, speed, true);
+  for (const k of j.cross) if (k.reached) sprout(j, k, speed);
+  if (theme.mode == 'hypha' && Math.random() < TEXT_HAIR) tips.push({ page: j.page, x: j.x, y: j.y, a: Math.random() * 6.28, dist: 0, life: 3 + Math.random() * 6, gen: GENS, color: j.color, from: j, bare: true, speed: 1.2 });
+  if (theme.mode == 'space') {
+    if ((j.it.key == 'comet' || j.it.key == 'meteor') && j.dir !== undefined) j.a = j.dir - Math.PI * 3 / 4;   // 뻗어 나가는 쪽을 향한다
+    else if (j.it.key == 'saturn') j.a = (Math.random() - .5) * .7;
+    if (Math.random() < TEXT_DUST) {                            // 별가루 : 마디 둘레의 작은 점
+      const names = j.it.dots, name = names[Math.random() * names.length | 0], dx = (Math.random() - .5) * 1.6, dy = (Math.random() - .5) * 1.6, big = .25 + Math.random() * .4;
+      later.push({ wait: 15 + Math.random() * 40, fn: () => blooms.push({ page: j.page, x: j.x + dx * j.step, y: j.y + dy * j.step, img: dotPic(name),
+                                                                          a: 0, s: 0, max: Math.max(2.2, j.step * big), gen: GENS, text: true }) });
+    }
+  }
+  const style = TEXT_STYLE[theme.mode];
+  if (style.room ? j.show : j.full || Math.random() < style.bloom) later.push({ wait: 35 + Math.random() * 55, fn: () => { j.bloomed = true; blooms.push(j); textSound(j); } });
+  for (let n = j.thick || 0; n > Math.random(); n--) {          // 빽빽하게 (별) : 마디 둘레에 조금 작은 것을 더
+    const dx = (Math.random() - .5) * 1.5, dy = (Math.random() - .5) * 1.5, part = .5 + Math.random() * .4, a = Math.random() * 6.28;
+    later.push({ wait: 20 + Math.random() * 80, fn: () => blooms.push({ page: j.page, x: j.x + dx * j.step, y: j.y + dy * j.step, img: j.img, a, s: 0, max: j.max * part, gen: GENS, text: true }) });
+  }
+}
+
+// ── 글자 속의 선 (우주 : 별자리 선) ──
+// pts : 가운데 길의 점들 [x, y, ...], ks : 점마다 이 가닥의 어디쯤인지 (0 → 1). 자라는 중에는 새로 자란 두 점만, 다시 그릴 때는 전체를 준다
+function inkStroke(ink, pts, ks, dim = 1) {
+  const n = ks.length;
+  if (n < 2) return;
+  const dx = pts[n * 2 - 2] - pts[0], dy = pts[n * 2 - 1] - pts[1], long = Math.hypot(dx, dy);
+  if (long < .01) return;
+  const nx = -dy / long, ny = dx / long;
+  ctx.save(); ctx.lineJoin = 'round';
+  const path = (shift = () => 0, parts = 1) => {
+    ctx.beginPath();
+    for (let i = 0; i < n; i++)
+      for (let m = i ? 1 : 0; m <= (i ? parts : 0); m++) {
+        const t = i ? m / parts : 0, a = Math.max(0, i - 1);
+        const x = pts[a * 2] + (pts[i * 2] - pts[a * 2]) * t, y = pts[a * 2 + 1] + (pts[i * 2 + 1] - pts[a * 2 + 1]) * t;
+        const o = shift(ks[a] + (ks[i] - ks[a]) * t);
+        ctx[i || m ? 'lineTo' : 'moveTo'](x + nx * o, y + ny * o);
+      }
+    ctx.stroke();
+  };
+  ctx.lineCap = 'round'; ctx.strokeStyle = Space.PAL.cobalt;   // 크레용처럼 두 번 겹쳐 긋는다
+  for (const [width, alpha, off] of [[Math.max(1.2, ink.w * .16), .95, 0], [.8, .55, 1.6]]) {
+    ctx.lineWidth = width; ctx.globalAlpha = alpha * dim;
+    path(k => off + Math.sin(k * 11 + ink.dist) * .7, 3);
+  }
+  ctx.restore();
+}
+
+// 도로 한 칸 : 회색 길을 깔고, 그 가운데에 얇은 흰 점선을 긋는다
+function road(x0, y0, t) {
+  ctx.globalAlpha = 1; ctx.lineCap = 'butt';
+  ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(t.x, t.y);
+  ctx.strokeStyle = ROAD_COLOR; ctx.lineWidth = ROAD_W; ctx.setLineDash([]); ctx.stroke();
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.setLineDash(DASH); ctx.lineDashOffset = t.dist; ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+// 도로가 꺾이는 모서리를 둥글게 메운다
+function corner(x, y) {
+  ctx.globalAlpha = 1; ctx.fillStyle = ROAD_COLOR;
+  ctx.beginPath(); ctx.arc(x, y, ROAD_W / 2, 0, 6.29); ctx.fill();
+}
+
+// ── 손으로 밀기 ──
+// 다 핀 포자 문양은 피어나던 겹침까지 그림 한 장으로 만들어 둔다 (다시 그릴 때 빠르게)
+// 그림 한 장의 크기. 왼쪽 위는 문양 가운데에서 (-w/2, -w/2)
+function spriteSize(b) { const w = b.hist[b.hist.length - 1]; return { w, h: Math.max(w / 2, w * b.img.height / b.img.width) }; }
+function sprite(b) {
+  if (b.sprite) return b.sprite;
+  const { w, h } = spriteSize(b);
+  // 글자 속 그림은 아주 많아서, 같은 그림·같은 크기(1px 단위)끼리 한 장을 같이 쓴다 (한 장씩 만들면 메모리가 넘쳐 화면이 사라진다)
+  const shared = b.text && (b.img.shared ||= {}), size = Math.round(w);
+  if (shared?.[size]) return b.sprite = shared[size];
+  const c = document.createElement('canvas');
+  c.width = Math.ceil(w * devicePixelRatio); c.height = Math.ceil(h * devicePixelRatio);
+  const o = c.getContext('2d'); o.scale(devicePixelRatio, devicePixelRatio);
+  b.hist.forEach((s, k) => {
+    o.globalAlpha = k == b.hist.length - 1 ? 1 : .06;
+    o.drawImage(b.img, (w - s) / 2, (w - s) / 2, s, s * b.img.height / b.img.width);   // 처음 그릴 때와 같은 자리 : 가운데에서 -s/2
+  });
+  if (shared) shared[size] = c;
+  return b.sprite = c;
+}
+// 기억해 둔 것으로 화면을 처음부터 다시 그린다 : 균사 줄(도로) → 다 핀 문양(건물) → 피는 중인 것
+function redraw() {
+  const isRoad = theme.mode == 'road';
+  ctx.clearRect(0, 0, innerWidth, innerHeight);
+  ctx.lineCap = 'butt'; ctx.lineJoin = isRoad ? 'round' : 'miter';      // 도로는 꺾이는 모서리를 둥글게
+  for (const l of threads) {
+    if (l.ink) { inkStroke(l.ink, l.pts, l.ks, l.dim); continue; }   // 글자 속의 별자리 선
+    ctx.lineCap = 'butt';
+    ctx.beginPath(); ctx.moveTo(l.pts[0], l.pts[1]);
+    for (let i = 2; i < l.pts.length; i += 2) ctx.lineTo(l.pts[i], l.pts[i + 1]);
+    if (isRoad) {
+      ctx.globalAlpha = l.dim; ctx.strokeStyle = ROAD_COLOR; ctx.lineWidth = ROAD_W; ctx.stroke();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.setLineDash(DASH); ctx.lineDashOffset = l.dist; ctx.stroke(); ctx.setLineDash([]);
+    } else { ctx.globalAlpha = .7 * l.dim; ctx.strokeStyle = l.color; ctx.lineWidth = 1; ctx.stroke(); }
+  }
+  for (const b of spores) {
+    const { w, h } = spriteSize(b);
+    ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(isRoad ? 0 : b.a); ctx.globalAlpha = b.dim ?? 1;
+    ctx.drawImage(sprite(b), -w / 2, -w / 2, w, h);
+    ctx.restore();
+  }
+  for (const b of blooms) {
+    ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(isRoad ? 0 : b.a); ctx.globalAlpha = .06;
+    for (const s of b.hist || []) ctx.drawImage(b.img, -s / 2, -s / 2, s, s * b.img.height / b.img.width);
+    ctx.restore();
+  }
+}
+// ── 손이 지나간 자리의 그림을 '퉁' 하고 튕겨 낸다. 손을 따라오지 않고, 한 번 밀려난 뒤 그 자리에 멈춘다 ──
+const PUSH_FAR = [80, 250];    // 밀려나는 거리(px) 최소, 최대. 손을 빨리 휘두를수록 멀리 간다
+const PUSH_TIME = .45;         // 튕겨 나가서 멈추기까지(초)
+const PUSH_BOUNCE = 4.4;       // 끝에서 살짝 넘어갔다 돌아오는 정도. 0 이면 그냥 멈춘다
+const PUSH_SPREAD = .12;        // 양옆으로 갈라지며 밀리는 정도. 클수록 덜 뭉친다
+const PUSH_ROOM = .22;         // 밀려난 문양끼리 겹치지 않게 띄우는 간격 (두 문양 크기 합의 배율)
+
+// 테마마다 손으로 밀 수 있는 것 : big 서로 겹치지 않게 비켜 가는 것(size 가 그 크기), small 크기 없이 밀리기만 하는 것, move 하나를 옮기는 방법
+// 우주는 space.js, 악기는 music.js 가 같은 모양(hand)으로 알려 준다. 선은 어느 테마든 옮겨진 것을 따라간다
+const paper = {                                              // 버섯·건물, 그리고 모든 테마의 글자 : 문양(건물)과 줄 끝점
+  big: () => [...spores, ...blooms], small: () => [...tips.filter(t => !t.q), ...nodes], size: o => o.text ? 0 : o.max,   // 글자 속 문양은 빽빽한 채로 같이 밀린다
+  move: (o, dx, dy) => { o.x += dx; o.y += dy; moved = true; },
+};
+const handGroups = () => theme.mode == 'space' ? [paper, Space.hand] : theme.mode == 'music' ? [paper, Music.hand] : [paper];   // 우주·악기는 글자(paper)와 천체·고리
+
+// (ax, ay) → (bx, by) 로 손(반지름 r)이 지나갔다. swipe : 한 번의 휘두름 번호 (같은 것을 두 번 튕기지 않는다)
+function pushGraphics(ax, ay, bx, by, r, swipe, speed) {
+  const len = Math.hypot(bx - ax, by - ay);
+  if (len < 1 || document.body.classList.contains('typing')) return;   // 글자 쓰기에서는 흩뜨리지 않는다 (touchText)
+  const ux = (bx - ax) / len, uy = (by - ay) / len, far = Math.max(PUSH_FAR[0], Math.min(PUSH_FAR[1], speed * .18));
+  const inX = v => Math.max(20, Math.min(innerWidth - 20, v)), inY = v => Math.max(20, Math.min(innerHeight - 20, v));   // 화면 밖으로는 안 나간다
+  // (x, y) 가 손이 지나간 자리라면 밀려날 만큼 [dx, dy]. 지나간 길 가운데일수록 세게, 양옆은 약하게
+  const shove = (x, y) => {
+    const along = (x - ax) * ux + (y - ay) * uy, side = ((y - ay) * ux - (x - ax) * uy) / r, off = Math.abs(side);
+    if (off >= 1 || along < -r * .35 || along > len + r * .35) return null;
+    const k = far * (off <= .4 ? 1 : (1 - ((off - .4) / .6) ** 2) ** 2), out = side * PUSH_SPREAD;
+    return [inX(x + (ux - uy * out) * k) - x, inY(y + (uy + ux * out) * k) - y];
+  };
+  const born = performance.now() / 1000;
+  for (const { big, small, size, move } of handGroups()) {
+    const all = big();
+    // 줄 자체는 밀지 않는다. 문양·건물·천체·소리 고리와 줄 끝점만 튕기고, 줄은 그 끝을 따라 늘어난다
+    for (const o of [...all, ...small()]) {
+      if (o.fixed || o.swiped === swipe) continue;             // Dry 로 마른 것은 밀리지 않는다
+      const d = shove(o.x + (o.px || 0), o.y + (o.py || 0));
+      if (!d) continue;
+      o.swiped = swipe;
+      let [dx, dy] = d;
+      if (size(o)) {                                           // 크기가 있는 것 : 도착할 자리가 다른 것과 겹치면 비켜 간다
+        let x = o.x + (o.px || 0) + dx, y = o.y + (o.py || 0) + dy;
+        const fx = x, fy = y;
+        for (let pass = 0; pass < 4; pass++) for (const q of all) {
+          if (q === o) continue;
+          const vx = x - q.x - (q.px || 0), vy = y - q.y - (q.py || 0), gap = Math.hypot(vx, vy), need = (size(o) + size(q)) * PUSH_ROOM;
+          if (gap >= need) continue;
+          const a = gap > .5 ? Math.atan2(vy, vx) : Math.random() * 6.28;
+          x = inX(x + Math.cos(a) * (need - gap)); y = inY(y + Math.sin(a) * (need - gap));
+        }
+        dx += x - fx; dy += y - fy;
+      }
+      movers.push({ o, move, dx, dy, born, done: 0 });
+      o.px = (o.px || 0) + dx; o.py = (o.py || 0) + dy;
+    }
+  }
+}
+// 글자 쓰기 화면 : 편 손이 닿는 작은 원 안만 확대되고, 손이 벗어나면 잠깐 머물다 다시 작아진다
+function touchText(ax, ay, bx, by) {
+  if (document.body.classList.contains('typing')) Lens.touch(ax, ay, bx, by);
+}
+// 문양이 없는 줄 끝점 하나 (손으로 밀 수 있다)
+function node(x, y) { const n = { x, y }; nodes.push(n); return n; }
+// 줄의 끝이 붙어 있는 자리. 갈래는 어미 줄의 한 점({ on: 어미 줄, i }), 나머지는 문양·균사 끝·끝점
+const spot = a => a.on ? [a.on.pts[a.i], a.on.pts[a.i + 1]] : [a.x, a.y];
+// 도로는 직각을 지키며 늘인다 : 좌우로 움직인 만큼은 가로 구간이, 위아래로 움직인 만큼은 세로 구간이 받는다
+// 받을 구간이 없으면 (곧은 길의 두 끝이 옆으로 어긋나면) 가운데에서 두 번 꺾어 잇는다
+function stretchRoad(p, ax, ay, bx, by) {
+  const n = p.length / 2, mid = (n - 2) >> 1;
+  for (const [c, a, b] of [[0, ax, bx], [1, ay, by]]) {          // c : 0 가로, 1 세로
+    const run = [0];                                             // 그 방향으로 지금까지 간 거리
+    for (let i = 1; i < n; i++) { const d = Math.abs(p[i * 2 + c] - p[i * 2 - 2 + c]); run.push(run[i - 1] + (d > .01 ? d : 0)); }
+    const total = run[n - 1], bend = total < 1 && n > 2 && Math.abs(a - b) > .5;
+    if (bend) p[mid * 2 + 3 - c] = p[mid * 2 + 1 - c];           // 꺾는 자리를 반듯하게
+    for (let i = 0; i < n; i++) {
+      const k = total >= 1 ? run[i] / total : bend ? +(i > mid) : i / (n - 1 || 1);
+      p[i * 2 + c] += a * (1 - k) + b * k;
+    }
+  }
+}
+// 줄이 양 끝을 따라가게 : 시작 끝이 움직인 만큼은 앞쪽에, 마지막 끝이 움직인 만큼은 뒤쪽에 나눠 늘인다 (균사는 고르게, 도로는 직각으로)
+function follow() {
+  for (const l of threads) {                                 // 어미 줄이 갈래보다 먼저 있으므로 차례대로 하면 이어진 채로 간다
+    const a = spot(l.a), b = spot(l.b);
+    const ax = a[0] - l.la[0], ay = a[1] - l.la[1], bx = b[0] - l.lb[0], by = b[1] - l.lb[1];
+    l.la = a; l.lb = b;
+    if (Math.abs(ax) + Math.abs(ay) + Math.abs(bx) + Math.abs(by) < .01) continue;
+    moved = true;
+    if (theme.mode == 'road') { stretchRoad(l.pts, ax, ay, bx, by); continue; }
+    const n = l.pts.length / 2;
+    for (let i = 0; i < n; i++) {
+      const k = n > 1 ? i / (n - 1) : 1;
+      l.pts[i * 2] += ax * (1 - k) + bx * k; l.pts[i * 2 + 1] += ay * (1 - k) + by * k;
+    }
+  }
+}
+// 튕겨 나가는 중인 것들을 한 장면만큼 옮긴다
+function glide() {
+  if (!movers.length) return;
+  const now = performance.now() / 1000;
+  movers = movers.filter(m => {
+    const t = Math.min(1, (now - m.born) / PUSH_TIME) - 1;
+    const at = 1 + (PUSH_BOUNCE + 1) * t * t * t + PUSH_BOUNCE * t * t, step = at - m.done;
+    m.done = at;
+    m.move(m.o, m.dx * step, m.dy * step); m.o.px -= m.dx * step; m.o.py -= m.dy * step;
+    return t < 0;
+  });
+}
+
+function draw() {
+  const isRoad = theme.mode == 'road';
+  glide();
+  if (slides) slide(++slides.n / (TEXT_SLIDE * 60));
+  for (const t of tips) if (t.q && t.line) [t.x, t.y] = along(t);   // 글자 균사 : 붙은 마디가 손에 밀렸으면 끝도 같이
+  follow();
+  if (moved) { moved = false; redraw(); }
+  // 1) 균사 : 조금씩 방향을 틀며 자라고, 가끔 갈라지고, 다 자라면 포자 문양을 남긴다
+  //    도로 : 곧게 뻗다가 가끔 90도로 꺾이고, 가끔 옆으로 갈림길이 생긴다
+  ctx.lineWidth = 1; ctx.globalAlpha = .7;
+  const due = later; later = [];
+  for (const job of due) if (job.wait-- > 0) later.push(job); else job.fn();     // 때가 된 일 (글자 : 싹트기, 포자 피기)
+  if (due.length) nodes = nodes.filter(n => !n.bloomed);   // 포자가 핀 마디는 문양 쪽으로 옮겨 갔다
+  for (const t of tips) {
+    const x0 = t.x, y0 = t.y, k0 = t.k;
+    if (t.q) {                                                // 글자 : 다음 마디를 향해 자란다
+      t.k = Math.min(1, t.k + t.speed / Math.max(1, Math.hypot(t.q.x - t.p.x, t.q.y - t.p.y)));
+      [t.x, t.y] = along(t);
+    } else {
+      if (isRoad) {
+        if (Math.random() < TURN) { t.a += (Math.random() < .5 ? 1 : -1) * Math.PI / 2; corner(t.x, t.y); }
+      } else t.a += (Math.random() - .5) * .6;
+      const go = t.speed || 2.5;
+      t.x += Math.cos(t.a) * go; t.y += Math.sin(t.a) * go;
+    }
+    if (!TEXT_STYLE[t.ink?.mode]?.noline) {                  // 건물·악기 글자는 선 없이 보이지 않게 번져 가기만 한다
+      if (t.ink) inkStroke(t.ink, [x0, y0, t.x, t.y], [k0, t.k]);
+      else if (isRoad) road(x0, y0, t);
+      else { ctx.globalAlpha = .7; ctx.lineWidth = 1; ctx.strokeStyle = t.color; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(t.x, t.y); ctx.stroke(); }
+      // 지나온 줄을 기억해 둔다. dist : 도로 점선이 시작되는 위치
+      if (!t.line) { const a = t.from || node(x0, y0); threads.push(t.line = { pts: [x0, y0], color: t.color, dim: 1, dist: t.dist, a, b: t, la: [x0, y0], lb: [x0, y0], ink: t.ink, ks: t.ink && [k0], page: t.page }); }   // 그 사이 붙은 자리가 밀렸으면 follow 가 이어 준다
+      t.line.pts.push(t.x, t.y); t.line.lb = [t.x, t.y];
+      t.line.ks?.push(t.k);
+    }
+    t.dist += 2.5;
+    if (t.q) {                                                // 글자 : 마디에 닿으면 줄 끝을 마디에 맡긴다
+      if (t.k >= 1) {
+        if (t.line) { t.line.b = t.q; t.line.lb = [t.q.x, t.q.y]; }
+        t.life = -1;
+        if (t.opens) { const { q, base } = t; later.push({ wait: 0, fn: () => arrive(q, base) }); }
+      }
+      continue;
+    }
+    if (Math.random() < (theme.branch ?? BRANCH)) tips.push({ ...t, ...(t.mix && anyKind()), line: null, from: t.line && { on: t.line, i: t.line.pts.length - 2 }, px: 0, py: 0, a: isRoad ? t.a + (Math.random() < .5 ? 1 : -1) * Math.PI / 2 : t.a + (Math.random() - .5) * 2 });
+    if (--t.life < 0) {
+      const b = t.bare ? Object.assign(node(t.x, t.y), { px: t.px, py: t.py, page: t.page })   // 잔균사는 문양 없이 끝난다
+        : { ...t, s: 0, max: (theme.size / 2 + Math.random() * theme.size) * t.img.k / (1 + t.gen * .5) };
+      for (const m of movers) if (m.o === t) m.o = b;      // 튕겨 나가던 중이면 문양이 이어서 날아간다
+      if (t.line) t.line.b = b;                            // 줄 끝은 이제 문양에 붙는다
+      if (!t.bare) { blooms.push(b); buildSound(); }
+    }
+  }
+  tips = tips.filter(t => t.life >= 0);
+
+  // 2) 포자 문양 : 버섯 그림이 작게 피어나고, 다 피면 거기서 다시 균사가 뻗는다 (건물은 똑바로 선다)
+  for (const b of blooms) {
+    b.s += (b.max - b.s) * .1;
+    b.done = b.max - b.s < 1;
+    (b.hist ||= []).push(b.s);
+    ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(isRoad ? 0 : b.a);
+    ctx.globalAlpha = b.done ? 1 : .06;
+    ctx.drawImage(b.img, -b.s / 2, -b.s / 2, b.s, b.s * b.img.height / b.img.width);
+    ctx.restore();
+    if (b.done && b.text) sprite(b);                       // 글자는 문양이 많아서, 손으로 밀 때 멈칫하지 않게 다 핀 그림을 미리 만들어 둔다
+    if (b.done && b.gen < GENS && Math.random() < (theme.spread ?? SPREAD)) seed(b.x, b.y, 1, b.gen + 1, b);
+  }
+  spores.push(...blooms.filter(b => b.done));
+  blooms = blooms.filter(b => !b.done);
+  if (!tips.length && !blooms.length && !later.length) fadeSpread();     // 다 퍼지면 균사 소리도 잦아든다
+  Lens.frame();                                             // 다 그린 뒤 : 손이 닿은 곳이 있으면 확대해서 보여 준다
+  requestAnimationFrame(draw);
+}
+
+// 테마 적용 : 버튼 6개의 그림·이름·크기와 제목을 바꾼다
+function applyTheme() {
+  theme = THEMES[themeNo];
+  document.body.classList.toggle('space', theme.mode == 'space');
+  document.body.classList.toggle('music', theme.mode == 'music');
+  document.body.classList.toggle('mushroom', theme.mode == 'hypha');
+  // 배경 : 그림이 있으면 화면을 꽉 채우고, 색만 있으면 단색, 둘 다 없으면 기본(버섯) 배경
+  document.body.style.background = theme.bgImg ? `${theme.bgColor} url(${theme.bgImg}) center / cover` : (theme.bgColor || '');
+  Space.active = theme.mode == 'space';
+  Music.active = theme.mode == 'music';
+  h1.innerHTML = /\.(png|jpe?g|webp|gif|svg)$/.test(theme.title) ? `<img src="${theme.title}" alt="${theme.name}">` : `<b>${theme.title}</b>`;
+  mushes.forEach((m, k) => {
+    const it = theme.items[k];
+    m.querySelector('img').src = it.img;
+    m.querySelector('span').textContent = it.label;
+    m.style.setProperty('--w', it.w);
+    m.classList.remove('on');
+  });
+  btnRandom.querySelectorAll('img').forEach((el, k) => el.src = theme.items[theme.random[k]].img);
+  btnTheme.textContent = THEMES[(themeNo + 1) % THEMES.length].name + ' ▸';   // 다음 테마 이름
+  btnPrev.textContent = '◂ ' + THEMES[(themeNo - 1 + THEMES.length) % THEMES.length].name;   // 이전 테마 이름
+}
+Space.start(document.querySelector('#sky'));
+document.querySelector('#sky').addEventListener('pointerdown', () => dry = 0);   // 우주도 새로 뿌리면 Dry 횟수는 처음부터
+Music.start(document.querySelector('#stage'), on => btnPlay.textContent = on ? 'Stop' : 'Play');
+btnPlay.onclick = () => Music.toggle();       // 만든 순서대로 연주 / 멈추기
+Lens.start(cv, document.querySelector('#lens'));
+Hand.init(pushGraphics, s => {
+  for (const b of [btnHand, btnTextHand]) { b.textContent = s == 'loading' ? '...' : 'Hand'; b.classList.toggle('on', s == 'on'); }
+}, touchText);
+btnHand.onclick = btnTextHand.onclick = () => Hand.toggle();        // 카메라로 손 추적 켜기 / 끄기
+document.querySelector('#stage').addEventListener('pointerdown', () => dry = 0);   // 악기도 마찬가지
+applyTheme();
+draw();
+
+// 버섯 클릭 : 홈에서는 포자 화면으로 들어가고, 포자 화면에서는 버섯 종류만 바뀐다
+mushes.forEach((m, k) => m.onclick = () => {
+  if (document.body.classList.contains('spore')) play(sndMush);   // 포자 화면에서 버섯을 바꿀 때만 효과음
+  chosen = theme.items[k]; img = chosen.pic; color = chosen.color;
+  mixing = false; btnRandom.classList.remove('on');
+  if (theme.mode == 'space') Space.pick(theme.items[k].key);
+  if (theme.mode == 'music') Music.pick(theme.items[k].key);
+  mushes.forEach(o => o.classList.toggle('on', o === m));
+  document.body.classList.add('spore');
+});
+
+// Random : 6가지가 섞여 나온다 (마우스로 그리기, 글자 쓰기 모두)
+btnRandom.onclick = () => {
+  play(sndMush);
+  mixing = true;
+  if (theme.mode == 'space') Space.pick('random');
+  if (theme.mode == 'music') Music.pick('random');
+  mushes.forEach(o => o.classList.remove('on'));
+  btnRandom.classList.add('on');
+};
+
+// 포자 화면 : 클릭하면 균사가 조금 뻗고, 누른 채 그으면 지나간 길을 따라 포자 문양이 바로 핀다
+cv.onpointerdown = e => { if (document.body.classList.contains('typing')) return; last = { x: e.clientX, y: e.clientY }; seed(last.x, last.y); spreadSound(); dry = 0; };   // 새로 뿌리면 Dry 횟수는 처음부터
+cv.onpointerup = () => last = null;
+cv.onpointermove = e => {
+  if (!e.buttons || !last) return;
+  const gap = theme.gap ?? GAP;
+  for (let d; (d = Math.hypot(e.clientX - last.x, e.clientY - last.y)) >= gap;) {   // gap 만큼 지날 때마다 하나씩
+    last.x += (e.clientX - last.x) * gap / d; last.y += (e.clientY - last.y) * gap / d;
+    const kind = picked();
+    blooms.push({ x: last.x + (Math.random() - .5) * gap, y: last.y + (Math.random() - .5) * gap,
+                  a: Math.random() * 6.28, s: 0, max: (theme.size / 2 + Math.random() * theme.size) * kind.img.k, gen: 0, ...kind });
+    spreadSound(true);
+    buildSound();
+  }
+};
+
+// 효과음 : sound 폴더의 파일을 미리 불러 두고, 누를 때마다 처음부터 재생한다
+const sndRemove = new Audio('audio/remove.aac'), sndDry = new Audio('audio/dry.wav'), sndMush = new Audio('audio/mushroom.aac');
+sndRemove.volume = .3; sndDry.volume = .3; sndMush.volume = .3;   // 0 ~ 1, 작을수록 조용하다
+
+function play(snd) { snd.currentTime = 0; snd.play().catch(() => {}); }
+
+// 뿌린 포자를 전부 지운다
+function clearAll() { stopSpread(); tips = []; blooms = []; threads = []; spores = []; movers = []; nodes = []; later = []; dry = 0; written = 0; pages = []; slides = null; textZoom = 1; ctx.clearRect(0, 0, innerWidth, innerHeight); Space.reset(); Music.reset(); Lens.reset(); if (theme) zoomButtons(); }
+
+// Save : 지금 화면을 PNG 로 저장한다 (버튼·아이콘은 빼고 그림만). 파일 이름 예) mushroom-map-20261125-183012.png
+btnSave.onclick = () => {
+  let out;
+  if (theme.mode == 'space' || theme.mode == 'music') {
+    // 우주·악기 : 배경까지 그려진 캔버스 위에 글자 캔버스를 얹는다
+    const back = theme.mode == 'music' ? Music.canvas() : Space.canvas();
+    out = document.createElement('canvas'); out.width = back.width; out.height = back.height;
+    const o = out.getContext('2d');
+    o.drawImage(back, 0, 0); o.drawImage(cv, 0, 0, out.width, out.height);
+  } else {
+    // 버섯·건물 : 화면과 똑같이 배경을 먼저 깔고, 그 위에 그려 둔 캔버스를 얹는다
+    out = document.createElement('canvas'); out.width = cv.width; out.height = cv.height;
+    const o = out.getContext('2d'), W = out.width, H = out.height;
+    if (theme.bgPic) {
+      // 테마 배경 그림 : 화면을 꽉 채우게 (가운데 맞춤, 넘치는 부분은 잘림)
+      const p = theme.bgPic, s = Math.max(W / p.width, H / p.height);
+      o.fillStyle = theme.bgColor; o.fillRect(0, 0, W, H);
+      o.drawImage(p, (W - p.width * s) / 2, (H - p.height * s) / 2, p.width * s, p.height * s);
+    } else {
+      // 버섯 배경 : 바둑판처럼 반복
+      const pat = o.createPattern(bgPic, 'repeat');
+      pat.setTransform(new DOMMatrix().scale(devicePixelRatio));
+      o.fillStyle = '#473427'; o.fillRect(0, 0, W, H);
+      o.fillStyle = pat; o.fillRect(0, 0, W, H);
+    }
+    o.drawImage(cv, 0, 0);
+  }
+  const d = new Date(), z = n => String(n).padStart(2, '0');
+  out.toBlob(blob => {
+    const a = document.createElement('a');
+    a.download = `${theme.name.toLowerCase()}-map-${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}.png`;
+    a.href = URL.createObjectURL(blob); a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }, 'image/png');
+};
+
+// Remove : 효과음 + 전부 지우기
+btnRemove.onclick = () => { play(sndRemove); clearAll(); };
+btnTextRemove.onclick = () => { btnRemove.onclick(); textInput.focus(); };   // 글자 쓰기의 Remove : 지우고 바로 다시 쓸 수 있게
+
+// Dry : 효과음 + 누를 때마다 30씩 옅어지고 (100 → 70 → 40), 세 번째에 전부 지워진다
+btnDry.onclick = () => {
+  play(sndDry);
+  if (++dry == 3) return clearAll();
+  if (theme.mode == 'space') Space.dry(dry);              // 우주는 space.js 가 옅게 만든다. 아래는 글자 캔버스
+  if (theme.mode == 'music') Music.dry(dry);              // 악기는 music.js 가 옅게 만든다
+  ctx.globalCompositeOperation = 'destination-out';      // 이미 그려진 것을 '덜어내는' 모드
+  ctx.globalAlpha = .3 / (1.3 - dry * .3);               // 1번째 30% 덜어냄 → 70, 2번째 → 40
+  ctx.fillRect(0, 0, innerWidth, innerHeight);
+  ctx.globalCompositeOperation = 'source-over';          // 다시 평소처럼 그리는 모드
+  for (const o of [...threads, ...spores]) o.dim = (o.dim ?? 1) * (1 - .3 / (1.3 - dry * .3));   // 기억해 둔 것도 같은 만큼 옅게
+  for (const t of tips) if (t.line) { t.from = t.line.b = node(t.x, t.y); t.line.lb = [t.x, t.y]; t.line = null; }   // 자라는 중인 균사는 여기부터 새 줄 (진하게)
+  for (const o of [...spores, ...blooms, ...nodes]) if (o.reached !== false) o.fixed = true;   // 지금까지의 레이어는 말라서 손으로 밀리지 않는다 (글자에서 아직 균사가 닿지 않은 마디는 빼고)
+};
+
+// Text : 그려 둔 것을 지우고 백지에서 글자 쓰기를 시작한다. Mouse : 다시 마우스로 그리기
+function typing(on) {
+  document.body.classList.toggle('typing', on);
+  last = null;
+  Lens.reset();                           // 손으로 키워 둔 곳은 화면을 바꾸면 바로 돌아온다
+  if (on) textInput.focus();
+}
+// 입력한 글자를 지금 고른 아이콘의 그림으로 쓴다. 글꼴이 준비된 뒤에 그린다
+function enterText() {
+  const text = textInput.value.trim();
+  textInput.focus();
+  if (!text) return;
+  textInput.value = '';
+  const at = theme;
+  document.fonts.load(`100px ${TEXT_FONT}`, text).catch(() => {}).then(() => { if (theme === at) writeText(text); });
+}
+btnText.onclick = () => { clearAll(); typing(true); };
+btnMouse.onclick = () => typing(false);
+btnEnter.onclick = enterText;
+btnSmaller.onclick = () => zoomText(-1);
+btnBigger.onclick = () => zoomText(1);
+// 한글을 조합하는 중에 누른 Enter 는 글자를 마무리하는 것이므로 넘어간다
+textInput.onkeydown = e => { if (e.key == 'Enter' && !e.isComposing) { e.preventDefault(); enterText(); } };
+
+// 테마 버튼 : 오른쪽은 다음 테마, 왼쪽은 이전 테마로 넘어가고 홈 화면으로 돌아간다 (그려 둔 것은 지운다)
+function goTheme(step) {
+  clearAll(); Hand.stop(); typing(false); textInput.value = ''; img = null; chosen = null; mixing = false; btnRandom.classList.remove('on');
+  document.body.classList.remove('spore');
+  document.body.classList.add('fade');
+  setTimeout(() => {
+    themeNo = (themeNo + step + THEMES.length) % THEMES.length;   // 끝에서 넘기면 처음으로, 처음에서 거꾸로 넘기면 끝으로
+    applyTheme();
+    document.body.classList.remove('fade');
+  }, 600);
+}
+btnTheme.onclick = () => goTheme(1);
+btnPrev.onclick = () => goTheme(-1);
+</script>
+</body>
+</html>
