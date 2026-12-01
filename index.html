@@ -19,7 +19,7 @@
           background: none; border: 0; color: inherit; cursor: pointer;
           transition: scale .4s, rotate .4s, opacity .6s, left 1s, top 1s, width 1s; }
   .mush img { width: 100%; display: block; }
-  .mush span { position: absolute; left: 50%; top: 110%; translate: -50%; white-space: nowrap;
+  .mush span { position: absolute; left: 50%; top: var(--label, 110%); translate: -50%; white-space: nowrap;
                font: 1.5vw 'GoDing', cursive; transition: opacity .4s; }
   .mush:hover { scale: 1.15; rotate: -3deg; }
 
@@ -37,7 +37,8 @@
   .spore:not(.mushroom) .mush { width: calc(var(--w) * .235); }   /* 다른 테마는 그림이 넓어서 조금 더 작게 */
   .random i { display: block; position: relative; aspect-ratio: 1; }
   .random img { position: absolute; max-height: 80%; object-fit: contain; }
-  .random img:nth-child(1) { width: 52%; left: 25%; top: -4%; }        /* 곰보 : 뒤 가운데 */
+  .random img:nth-child(1) { width: 52%; left: 25%; top: -4%; }        /* 뒤 가운데 */
+  .mushroom .random img:nth-child(1) { width: 61.5%; left: 20%; top: -10%; }   /* 곰보 : 그림 여백만큼 크게 */
   .random img:nth-child(2) { width: 66%; left: -2%; bottom: 0; }       /* 느타리 : 앞 왼쪽 */
   .random img:nth-child(3) { width: 58%; right: -2%; bottom: -4%; }    /* 싸리 : 앞 오른쪽 */
 
@@ -145,7 +146,7 @@
 const THEMES = [
   { name: 'Mushroom', title: 'img/title.png', mode: 'hypha', size: 40, random: [1, 0, 2], items: [
     { img: 'img/neutari.webp', label: '(1) 느타리버섯',     w: '15.9vw', color: '#e9b3f0' },
-    { img: 'img/gombo.webp',   label: '(2) 곰보버섯',       w: '11.4vw', color: '#f6c94a' },
+    { img: 'img/gombo.webp',   label: '(2) 곰보버섯',       w: '13.5vw', k: 1.18, labelTop: '102%', color: '#f6c94a' },   // 그림 둘레에 여백이 넓어서 그만큼 크게 (w, k), 이름은 조금 위로
     { img: 'img/ssari.webp',   label: '(3) 싸리버섯',       w: '13.6vw', color: '#f5a7a2' },
     { img: 'img/noru.webp',    label: '(4) 노루궁뎅이버섯', w: '10.5vw', color: '#f3e9bd' },
     { img: 'img/meokmul.webp', label: '(5) 먹물버섯',       w: '14vw',   color: '#d6cdc2' },
@@ -464,7 +465,7 @@ function slide(t) {
   for (const m of slides.list) movePage(m.p, ...m.from.map((v, i) => v + (m.to[i] - v) * e));
   if (t < 1) return;
   slides = null; moved = true;
-  for (const b of [...spores, ...blooms]) if (b.text) { b.sprite = null; b.img.shared = null; }   // 만들어 둔 그림은 새 크기로 다시 (늘려 쓰면 흐려진다)
+  for (const b of [...spores, ...blooms]) if (b.text) { b.sprite = null; b.img.shared = b.img.large = null; }   // 만들어 둔 그림은 새 크기로 다시 (늘려 쓰면 흐려진다)
   zoomButtons();
 }
 // ── 글자 크기 − + : 써 둔 글을 모두 같은 배율로 키우고 줄인다 ──
@@ -687,26 +688,31 @@ function corner(x, y) {
 function spriteSize(b) { const w = b.hist[b.hist.length - 1]; return { w, h: Math.max(w / 2, w * b.img.height / b.img.width) }; }
 function sprite(b) {
   if (b.sprite) return b.sprite;
-  const { w, h } = spriteSize(b);
   // 글자 속 그림은 아주 많아서, 같은 그림·같은 크기(1px 단위)끼리 한 장을 같이 쓴다 (한 장씩 만들면 메모리가 넘쳐 화면이 사라진다)
-  const shared = b.text && (b.img.shared ||= {}), size = Math.round(w);
+  const shared = b.text && (b.img.shared ||= {}), size = Math.round(spriteSize(b).w);
   if (shared?.[size]) return b.sprite = shared[size];
-  const c = document.createElement('canvas');
-  c.width = Math.ceil(w * devicePixelRatio); c.height = Math.ceil(h * devicePixelRatio);
-  const o = c.getContext('2d'); o.scale(devicePixelRatio, devicePixelRatio);
+  const c = paint(b, 1);
+  if (shared) shared[size] = c;
+  return b.sprite = c;
+}
+// 그림 한 장을 zoom 배 크기로 만든다
+function paint(b, zoom) {
+  const { w, h } = spriteSize(b), c = document.createElement('canvas');
+  c.width = Math.ceil(w * zoom * devicePixelRatio); c.height = Math.ceil(h * zoom * devicePixelRatio);
+  const o = c.getContext('2d'); o.scale(zoom * devicePixelRatio, zoom * devicePixelRatio);
   b.hist.forEach((s, k) => {
     o.globalAlpha = k == b.hist.length - 1 ? 1 : .06;
     o.drawImage(b.img, (w - s) / 2, (w - s) / 2, s, s * b.img.height / b.img.width);   // 처음 그릴 때와 같은 자리 : 가운데에서 -s/2
   });
-  if (shared) shared[size] = c;
-  return b.sprite = c;
+  return c;
 }
 // 기억해 둔 것으로 화면을 처음부터 다시 그린다 : 균사 줄(도로) → 다 핀 문양(건물) → 피는 중인 것
 function redraw() {
   const isRoad = theme.mode == 'road';
   ctx.clearRect(0, 0, innerWidth, innerHeight);
   ctx.lineCap = 'butt'; ctx.lineJoin = isRoad ? 'round' : 'miter';      // 도로는 꺾이는 모서리를 둥글게
-  for (const l of threads) {
+  if (lineArt) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.drawImage(lineArt, 0, 0); ctx.restore(); }   // 그려 둔 줄
+  else for (const l of threads) {
     if (l.ink) { inkStroke(l.ink, l.pts, l.ks, l.dim); continue; }   // 글자 속의 별자리 선
     ctx.lineCap = 'butt';
     ctx.beginPath(); ctx.moveTo(l.pts[0], l.pts[1]);
@@ -716,17 +722,48 @@ function redraw() {
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.setLineDash(DASH); ctx.lineDashOffset = l.dist; ctx.stroke(); ctx.setLineDash([]);
     } else { ctx.globalAlpha = .7 * l.dim; ctx.strokeStyle = l.color; ctx.lineWidth = 1; ctx.stroke(); }
   }
-  for (const b of spores) {
-    const { w, h } = spriteSize(b);
-    ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(isRoad ? 0 : b.a); ctx.globalAlpha = b.dim ?? 1;
-    ctx.drawImage(sprite(b), -w / 2, -w / 2, w, h);
-    ctx.restore();
+  // 불룩거리는 동안 : 줄만 있는 지금 화면을 담아 두면, 다음 장면부터는 줄을 하나씩 다시 긋지 않아도 된다 (줄이 다 자란 뒤에만)
+  if (swells.size && !lineArt && !tips.length) {
+    lineArt = Object.assign(document.createElement('canvas'), { width: cv.width, height: cv.height });
+    lineArt.getContext('2d').drawImage(cv, 0, 0);
   }
+  const big = [];                                                      // 많이 부푼 그림은 나중에, 클수록 위에
+  for (const b of spores) {
+    const k = swells.size ? swellSize(b) : 1;
+    if (k > 1.08) big.push([k, b]); else stamp(b, k, isRoad);
+  }
+  for (const [k, b] of big.sort((p, q) => p[0] - q[0])) stamp(b, k, isRoad);
   for (const b of blooms) {
     ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(isRoad ? 0 : b.a); ctx.globalAlpha = .06;
     for (const s of b.hist || []) ctx.drawImage(b.img, -s / 2, -s / 2, s, s * b.img.height / b.img.width);
     ctx.restore();
   }
+}
+// 다 핀 문양 하나를 k 배 크기로 찍는다 (그림 가운데는 그대로 두고 크기만)
+function stamp(b, k, upright) {
+  const { w, h } = spriteSize(b);
+  ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(upright ? 0 : b.a); ctx.globalAlpha = b.dim ?? 1;
+  if (Math.abs(k - 1) < .002) ctx.drawImage(sprite(b), -w / 2, -w / 2, w, h);
+  else {
+    const tall = w * b.img.height / b.img.width, mid = (tall - w) / 2;     // 그림의 가운데 높이
+    const { art, shade } = (b.img.large ||= {})[Math.round(w)] ||= bulb(b), x = -w * k / 2, y = mid - tall * k / 2;
+    const deep = Math.min(.7, (k - 1.2) * .9);                              // 많이 부풀수록 뒤에 그림자 : 겹쳐도 하나하나 불룩해 보인다
+    if (deep > 0) {
+      const pad = w * k * SWELL_SHADE;
+      ctx.globalAlpha = deep * (b.dim ?? 1); ctx.drawImage(shade, x - pad, y - pad + w * (k - 1) * .09, w * k + pad * 2, h * k + pad * 2);
+      ctx.globalAlpha = b.dim ?? 1;
+    }
+    ctx.drawImage(art, x, y, w * k, h * k);
+  }
+  ctx.restore();
+}
+// 부풀 때 쓰는 그림 두 장 : art 크게 만든 그림 (키워도 흐려지지 않게), shade 그 모양의 흐릿한 그림자 (둘레에 SWELL_SHADE 만큼 여유)
+function bulb(b) {
+  const art = paint(b, SWELL_BIG), pad = Math.ceil(art.width * SWELL_SHADE);
+  const shade = Object.assign(document.createElement('canvas'), { width: art.width + pad * 2, height: art.height + pad * 2 }), o = shade.getContext('2d');
+  o.shadowColor = '#24150b'; o.shadowBlur = pad * .8; o.shadowOffsetX = shade.width * 2;   // 그림은 화면 밖에 두고 그림자만 남긴다
+  o.drawImage(art, pad - shade.width * 2, pad);
+  return { art, shade };
 }
 // ── 손이 지나간 자리의 그림을 '퉁' 하고 튕겨 낸다. 손을 따라오지 않고, 한 번 밀려난 뒤 그 자리에 멈춘다 ──
 const PUSH_FAR = [80, 250];    // 밀려나는 거리(px) 최소, 최대. 손을 빨리 휘두를수록 멀리 간다
@@ -783,9 +820,63 @@ function pushGraphics(ax, ay, bx, by, r, swipe, speed) {
     }
   }
 }
-// 글자 쓰기 화면 : 편 손이 닿는 작은 원 안만 확대되고, 손이 벗어나면 잠깐 머물다 다시 작아진다
+// ── 글자 (모든 테마) : 손이 닿은 그림이 하나하나 불룩불룩 커졌다가 다시 작아진다. 그림을 일그러뜨리지 않고 크기만 바꾼다 ──
+const SWELL_BIG = 2;         // 손 가운데의 그림이 커지는 배율. 원의 가장자리로 갈수록 덜 커진다. 1 이면 안 커진다
+const SWELL_SHADE = .2;      // 그림자가 퍼지는 폭 (그림 크기의 배율)
+const SWELL_AREA = .12;      // 손이 닿는 원의 반지름 (화면 높이의 배율). 화면의 손 동그라미(lens.js 의 SIZE)와 같게
+const SWELL_KEEP = 1.5;        // 손의 원에서 벗어난 뒤 커진 채로 머무는 시간(초)
+const SWELL_GROW = .055;     // 커질 때 당기는 힘. 클수록 빠르게
+const SWELL_SOFT = .8;       // 커질 때의 탄성 (0 ~ 1). 클수록 더 넘쳤다가 돌아온다. 지금은 약 12% 넘쳤다가 멈춘다
+const SWELL_BACK = .035;     // 원래 크기로 돌아가는 빠르기 (장면마다 남은 만큼의 비율). 출렁임 없이 부드럽게
+const swells = new Map();    // 지금 부풀어 있는 그림 → s : 부푼 정도 (다 부풀면 want), v : 그 빠르기, seen : 손이 마지막으로 닿은 때
+let swellTime = 0, lineArt = null;   // lineArt : 불룩거리는 동안 다시 쓰는 줄 그림
+
+// 편 손이 (ax, ay) 에서 (bx, by) 로 갔다 : 지나간 길에서 가까운 그림일수록 크게 부푼다
+function swellTouch(ax, ay, bx, by) {
+  const now = performance.now() / 1000, r = innerHeight * SWELL_AREA, dx = bx - ax, dy = by - ay, long = dx * dx + dy * dy || 1;
+  if (!swells.size) swellTime = now;
+  for (const b of spores) {
+    if (!b.text || b.fixed) continue;                       // Dry 로 마른 것은 그대로
+    const t = Math.max(0, Math.min(1, ((b.x - ax) * dx + (b.y - ay) * dy) / long));
+    const d = Math.hypot(b.x - ax - dx * t, b.y - ay - dy * t);
+    if (d >= r) continue;
+    let w = swells.get(b);
+    if (!w) swells.set(b, w = { s: 0, v: 0, want: 0, seen: 0, from: now + d / r * .12 });   // 손 가운데부터 차례로 번지듯
+    const want = 1 - (d / r) ** 2;                            // 원 가운데일수록 크게
+    w.want = now - w.seen < SWELL_KEEP ? Math.max(w.want, want) : want;   // 닿아 있는 동안은 가장 크게 커졌던 만큼 그대로
+    w.seen = now;
+  }
+}
+// 부푼 정도를 한 장면만큼 바꾼다. 크기가 달라져 다시 그려야 하면 true
+function swellStep() {
+  if (!swells.size) { lineArt = null; return false; }
+  const now = performance.now() / 1000, frames = Math.min(4, Math.max(1, Math.round((now - swellTime) * 60)));
+  swellTime = now;
+  let changed = false;
+  for (const [b, w] of swells) {
+    if (now < w.from) continue;
+    const held = now - w.seen < SWELL_KEEP;
+    const was = w.s;
+    for (let n = 0; n < frames; n++) {
+      if (held) { w.v = (w.v + (w.want - w.s) * SWELL_GROW) * SWELL_SOFT; w.s += w.v; }   // 용수철처럼 : 살짝 넘어갔다가 돌아와 멈춘다
+      else { w.v = 0; w.s *= 1 - SWELL_BACK; }                                          // 3초가 지나면 출렁임 없이 줄어든다
+    }
+    if (Math.abs(w.s - was) > .0005) changed = true;
+    if (!held && w.s < .004) { swells.delete(b); changed = true; }
+  }
+  if (!swells.size) lineArt = null;                         // 다 작아졌으면 줄부터 다시 그려 원래 모습으로
+  return changed;                                           // 커진 채 가만히 있을 때는 다시 그리지 않는다
+}
+// 문양 b 가 지금 보일 크기의 배율
+function swellSize(b) {
+  const w = swells.get(b);
+  if (!w) return 1;
+  return Math.max(1, 1 + (SWELL_BIG - 1) * w.s);
+}
+function swellReset() { if (swells.size) moved = true; swells.clear(); lineArt = null; }
+// 글자 쓰기 화면 : 편 손이 닿는 그림이 하나하나 커졌다가 작아진다 (모든 테마 같은 수치)
 function touchText(ax, ay, bx, by) {
-  if (document.body.classList.contains('typing')) Lens.touch(ax, ay, bx, by);
+  if (document.body.classList.contains('typing')) swellTouch(ax, ay, bx, by);
 }
 // 문양이 없는 줄 끝점 하나 (손으로 밀 수 있다)
 function node(x, y) { const n = { x, y }; nodes.push(n); return n; }
@@ -841,7 +932,9 @@ function draw() {
   if (slides) slide(++slides.n / (TEXT_SLIDE * 60));
   for (const t of tips) if (t.q && t.line) [t.x, t.y] = along(t);   // 글자 균사 : 붙은 마디가 손에 밀렸으면 끝도 같이
   follow();
-  if (moved) { moved = false; redraw(); }
+  const bulging = swellStep();
+  if (moved) lineArt = null;                              // 줄이 달라졌으면 담아 둔 줄 그림은 버린다
+  if (moved || bulging) { moved = false; redraw(); }
   // 1) 균사 : 조금씩 방향을 틀며 자라고, 가끔 갈라지고, 다 자라면 포자 문양을 남긴다
   //    도로 : 곧게 뻗다가 가끔 90도로 꺾이고, 가끔 옆으로 갈림길이 생긴다
   ctx.lineWidth = 1; ctx.globalAlpha = .7;
@@ -924,6 +1017,7 @@ function applyTheme() {
     m.querySelector('img').src = it.img;
     m.querySelector('span').textContent = it.label;
     m.style.setProperty('--w', it.w);
+    m.style.setProperty('--label', it.labelTop || '110%');   // 이름 글자의 높이
     m.classList.remove('on');
   });
   btnRandom.querySelectorAll('img').forEach((el, k) => el.src = theme.items[theme.random[k]].img);
@@ -987,7 +1081,7 @@ sndRemove.volume = .3; sndDry.volume = .3; sndMush.volume = .3;   // 0 ~ 1, 작�
 function play(snd) { snd.currentTime = 0; snd.play().catch(() => {}); }
 
 // 뿌린 포자를 전부 지운다
-function clearAll() { stopSpread(); tips = []; blooms = []; threads = []; spores = []; movers = []; nodes = []; later = []; dry = 0; written = 0; pages = []; slides = null; textZoom = 1; ctx.clearRect(0, 0, innerWidth, innerHeight); Space.reset(); Music.reset(); Lens.reset(); if (theme) zoomButtons(); }
+function clearAll() { stopSpread(); tips = []; blooms = []; threads = []; spores = []; movers = []; nodes = []; later = []; dry = 0; written = 0; pages = []; slides = null; textZoom = 1; swellReset(); ctx.clearRect(0, 0, innerWidth, innerHeight); Space.reset(); Music.reset(); Lens.reset(); if (theme) zoomButtons(); }
 
 // Save : 지금 화면을 PNG 로 저장한다 (버튼·아이콘은 빼고 그림만). 파일 이름 예) mushroom-map-20261125-183012.png
 btnSave.onclick = () => {
@@ -1033,6 +1127,7 @@ btnTextRemove.onclick = () => { btnRemove.onclick(); textInput.focus(); };   // 
 btnDry.onclick = () => {
   play(sndDry);
   if (++dry == 3) return clearAll();
+  lineArt = null;                                         // 옅어진 줄은 다시 담는다
   if (theme.mode == 'space') Space.dry(dry);              // 우주는 space.js 가 옅게 만든다. 아래는 글자 캔버스
   if (theme.mode == 'music') Music.dry(dry);              // 악기는 music.js 가 옅게 만든다
   ctx.globalCompositeOperation = 'destination-out';      // 이미 그려진 것을 '덜어내는' 모드
@@ -1048,7 +1143,7 @@ btnDry.onclick = () => {
 function typing(on) {
   document.body.classList.toggle('typing', on);
   last = null;
-  Lens.reset();                           // 손으로 키워 둔 곳은 화면을 바꾸면 바로 돌아온다
+  Lens.reset(); swellReset();             // 손으로 키워 둔 곳은 화면을 바꾸면 바로 돌아온다
   if (on) textInput.focus();
 }
 // 입력한 글자를 지금 고른 아이콘의 그림으로 쓴다. 글꼴이 준비된 뒤에 그린다
