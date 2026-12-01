@@ -27,8 +27,8 @@ style.textContent = `
   #handPanel { position: fixed; right: 2vw; top: 2vw; width: 15vw; display: none; text-align: center; pointer-events: none; z-index: 5; transition: translate .4s; }
   #handFold { display: none; position: absolute; left: -2.4vw; top: 0; width: 1.8vw; height: 1.8vw; padding: 0; border: .1vw solid #493527; border-radius: 1vw; cursor: pointer; pointer-events: auto; opacity: .75; background: #fff3bb; color: #493527; font: .9vw/1 'Doldam', sans-serif; transition: background .3s, color .3s, opacity .3s; }
   #handFold:hover { background: #5b4a3c; color: #fff3bb; opacity: 1; }
-  .typing #handFold { display: block; }                                  /* 숨기기 화살표는 글자 쓰기 화면에만 */
-  .typing #handPanel.folded { translate: calc(100% + 2vw) 0; }           /* 화면 오른쪽 밖으로 밀어 두고 화살표만 남긴다. 카메라는 계속 켜져 있다 */
+  #handPanel #handFold { display: block; }                                /* 숨기기 화살표 : 마우스로 그리기, 글자 쓰기 화면 모두 */
+  #handPanel.folded { translate: calc(100% + 2vw) 0; }           /* 화면 오른쪽 밖으로 밀어 두고 화살표만 남긴다. 카메라는 계속 켜져 있다 */
   #handPanel video { width: 100%; display: block; transform: scaleX(-1); border: .15vw solid #fff3bb; border-radius: 1vw; opacity: .85; }
   #handPanel p { margin-top: .5vw; padding: .3vw .6vw; border-radius: 1vw; background: #fff3bb; color: #493527; font: .9vw/1.5 'Doldam', sans-serif; }
   .handCursor { position: fixed; display: none; translate: -50% -50%; border: 2px dashed #fff3bb; border-radius: 50%; pointer-events: none; opacity: .6; z-index: 4; }
